@@ -134,7 +134,7 @@ body.tall .hint { bottom: auto; top: calc(112px + env(safe-area-inset-top)); }
 .sheet-tip { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); background: rgba(17,24,39,.9); color: #fff; font-size: 14px; font-weight: 500; padding: 8px 15px; border-radius: 999px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .25s; } .sheet-tip.on { opacity: 1; }
 .finger { position: fixed; z-index: 41; width: 30px; height: 30px; border-radius: 50%; background: rgba(179,25,90,.35); border: 2.5px solid #fff; box-shadow: 0 2px 10px rgba(0,0,0,.35); pointer-events: none; }
 .chipt { scroll-margin-inline: 142px 24px; } .chipt.fresh { position: sticky; right: 0; z-index: 2; color: var(--accent); background: rgba(255,255,255,.97); }
-@media (min-width: 900px) { .panel { bottom: 16px; padding: 14px 16px 10px; } #grab { display: none; } #tl { height: 104px; } }
+@media (min-width: 900px) { .panel { bottom: 16px; padding: 20px 16px 10px; } #tl { height: 104px; } }
 @media (max-height: 520px) { .quick { display: none; } #tl { height: 56px; } .t { height: 46px; } .body { max-height: 40dvh; } }
 @media (hover: hover) and (pointer: fine) { .t:not(:disabled):hover, .list li > button:first-child:hover, .results button:hover { background: var(--accent-soft); } .rb:hover { background: rgba(17,24,39,.1); } }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } .spin { animation-duration: 1.6s !important; } }
@@ -200,3 +200,9 @@ body:is(.layon, [data-mode="menu"], [data-mode="off"], [data-mode="export"], [da
 /* מאיפה לאיפה לחבר */
 .pinp { cursor: grab; touch-action: none; padding: 8px 4px 6px; } .pinp:active { cursor: grabbing; } .pinp b { display: block; color: #fff; background: #15803d; font: 700 14px Heebo; padding: 6px 13px; border: 2.5px solid #fff; border-radius: 14px; box-shadow: 0 3px 10px rgba(0,0,0,.35); } .pinp.y b { background: #b91c1c; }
 .hint button svg.i { width: 16px; height: 16px; vertical-align: -3px; margin-inline-end: 4px; }
+/* החלונית מורמת: גרף גבוה, כל הכלים ועוד נתונים */
+#grab { cursor: grab; z-index: 1; } .lifting, .lifting * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
+@media (hover: hover) and (pointer: fine) { #grab:hover::after { background: rgba(17,24,39,.42); } .panel header { cursor: grab; } .panel header button, .panel header [role="button"] { cursor: pointer; } }
+.panel.settle #tl { transition: height .28s var(--out); } .more { display: none; margin: 8px 4px 6px; grid-template-columns: repeat(3, 1fr) !important; } .panel.full .more { display: grid; }
+.panel.full #tl { height: clamp(130px, 20dvh, 240px); } .panel.full .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); -webkit-mask: none; mask: none; animation: none; }
+@media (max-height: 520px) { .panel.full #tl { height: 70px; } .panel.full .more { display: none; } }
