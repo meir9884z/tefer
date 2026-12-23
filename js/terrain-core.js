@@ -73,6 +73,7 @@ export function search(g, start, goal, prof, { avoid = null } = {}) {
         if (sl > P.side) f *= 1 + ((sl - P.side) / P.sideK) ** 2;
         if (trail[n] === T.ROAD) f *= 2.5;
         if (stream[n]) f *= 1.15;
+        if (g.pen?.[n]) f *= 3;                  // רשת גסה: יש כאן מצוק, אבל אולי גם מעבר. הבדיקה המפורטת תחליט
         if (zone[n] & 1) f *= 4;                 // שטח אש
         if (zone[n] & 2) f *= 1.5;               // שמורה: אסור לרדת מהשביל, לכן עדיף להיצמד לשבילים
       }

@@ -18,7 +18,7 @@
 <div id="map"></div>
 <div class="top">
   <button class="icon-btn glass" id="menu-btn" aria-label="הפרויקטים שלי" title="הפרויקטים שלי"></button>
-  <div class="search"><input id="q" class="glass" type="search" placeholder="חיפוש מקום או נ״צ" autocomplete="off" enterkeyhint="search" aria-label="חיפוש">
+  <div class="search"><input id="q" class="glass" type="search" placeholder="מקום, נ״צ או קישור למיקום" autocomplete="off" enterkeyhint="search" aria-label="חיפוש">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <ul class="results glass" id="results"></ul></div>
   <button class="icon-btn glass" id="layers-btn" aria-label="שכבות" title="שכבות" aria-expanded="false" aria-controls="layers"></button>
@@ -26,6 +26,8 @@
 <div class="quick" id="tracks" aria-label="המסלולים בפרויקט"></div>
 <div class="layers glass" id="layers" role="dialog" aria-label="שכבות"></div>
 <div class="fade glass" id="fade" role="dialog" aria-label="חוזק המסלולים על המפה" hidden></div>
+<div class="navtop glass" id="nav-top" role="status" hidden></div>
+<button class="nav-btn" id="nav-btn" hidden></button>
 <div class="hint" id="hint" role="status"></div>
 <div class="fine" id="fine" aria-hidden="true"></div>
 <section class="panel glass" id="panel" aria-label="עריכה">

@@ -11,7 +11,7 @@ async function tile(z, x, y) {
     const r = await fetch((await tileUrl).replace("{z}", z).replace("{x}", x).replace("{y}", y)); if (r.status === 404 || r.status === 204) return {}; if (!r.ok) throw 0;
     return decodeTile(await r.arrayBuffer(), z, x, y, ["transportation", "waterway", "water", "building"]);
   })().catch(() => { tiles.delete(k); return null; }));
-  if (tiles.size > 160) tiles.delete(tiles.keys().next().value);
+  if (tiles.size > 260) tiles.delete(tiles.keys().next().value);
   return tiles.get(k);
 }
 async function build(q) {
@@ -36,8 +36,23 @@ async function build(q) {
   if (zones) for (const f of zones.features) { const v = f.properties.k === "mil" ? 1 : 2; for (const p of f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) if (hit(bbox(p[0]))) fillPoly(g, p, g.zone, v); }
   return { g, quality: { cliffs: !!cliffs && !cliffs.gaps.some(hit), zones: !!zones, tiles: vt.length, miss, cell: g.cell } };
 }
+// שלב ראשון של מסלול ארוך: רשת גסה של כל האזור, שממנה יוצאים רק הכיוון הכללי ונקודות המעבר לחישוב המפורט
+async function coarse(q) {
+  const g = makeGrid(q), [w, n] = g.ll(0, 0), [e, s] = g.ll(g.W - 1, g.H - 1), hit = b => !(b[0] > e || b[2] < w || b[1] > n || b[3] < s), Z = 10, N = 2 ** Z, tx = lon => Math.floor((lon + 180) / 360 * N), ty = lat => { const q = Math.sin(lat * Math.PI / 180); return Math.floor((.5 - Math.log((1 + q) / (1 - q)) / (4 * Math.PI)) * N); };
+  const jobs = []; for (let x = tx(w); x <= tx(e); x++) for (let y = ty(n); y <= ty(s); y++) jobs.push(tile(Z, x, y)); const [vt, cliffs, zones, trails] = await Promise.all([Promise.all(jobs), json("cliffs"), json("zones"), json("trails")]); g.pen = new Uint8Array(g.W * g.H);
+  for (const t of vt) for (const f of t?.water || []) if (f.props.intermittent !== 1) fillPoly(g, f.lines, g.block, 1);
+  for (const f of trails?.features || []) for (const l of f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.coordinates) if (hit(f.bb ||= bbox(f.geometry.type === "LineString" ? l : f.geometry.coordinates.flat()))) drawLine(g, l, g.trail, T.TRAIL);
+  if (cliffs) for (const c of cliffs.c) if (hit(c.b ||= bbox(c.l))) drawLine(g, c.l, g.pen, 1);
+  if (zones) for (const f of zones.features) { const v = f.properties.k === "mil" ? 1 : 2; for (const p of f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) if (hit(bbox(p[0]))) fillPoly(g, p, g.zone, v); }
+  const r = search(g, q.start, q.goal, q.prof); if (!r) return null; const c = r.cells, pts = c.map(i => g.ll(i % g.W, (i / g.W) | 0)), cum = [0]; for (let i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + hav(pts[i - 1], pts[i]);
+  const L = cum[cum.length - 1], k = Math.max(1, Math.round(L / 7000)), out = [{ p: q.start, i: 0 }], bad = i => g.slope[c[i]] + (g.pen[c[i]] || g.block[c[i]] ? 200 : 0) - (g.trail[c[i]] === T.TRAIL ? 25 : 0);
+  for (let j = 1; j < k; j++) { const d = L * j / k; let b = -1; for (let i = 0; i < c.length; i++) if (Math.abs(cum[i] - d) < 1300 && (b < 0 || bad(i) < bad(b))) b = i; if (b > out[out.length - 1].i) out.push({ p: pts[b], i: b }); }
+  out.push({ p: q.goal, i: c.length - 1 }); return out.slice(1).map((o, j) => ({ a: out[j].p, b: o.p, guide: pts.slice(out[j].i, o.i + 1) }));
+}
 onmessage = async ({ data: q }) => {
   try {
+    if (q.mode === "coarse") return postMessage({ id: q.id, ok: true, legs: await coarse(q) });
+    if (q.mode === "leg") { const { g, quality } = await build(q), r = search(g, q.start, q.goal, q.prof); return postMessage({ id: q.id, ok: true, quality, line: r && toLine(g, r.cells, q.start, q.goal) }); }
     postMessage({ id: q.id, step: "grid" });
     const { g, quality } = await build(q), out = []; let here = false;
     if (q.mode === "analyze") return postMessage({ id: q.id, ok: true, quality, reports: q.lines.map(l => analyze(g, l)) });

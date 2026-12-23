@@ -1,7 +1,7 @@
 // עלייה, ייבוא קבצים, חיפוש, שכבות וחיבור הכפתורים
 import { S, P, T, $, setOp, zonesOn, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, editTap, addWp, poiPop, initMap, esc, n, km, M, G, ic, DB, tl } from "./core.js";
 import { openReplace, guard, bindFree, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js"; import { featLines, trailShare } from "./match.js";
-import { createMap, applyLayers, layerState, loadData } from "./mapbase.js"; import { parseFile } from "./formats.js"; import { intro } from "./intro.js";
+import { createMap, applyLayers, layerState, loadData } from "./mapbase.js"; import { parseFile } from "./formats.js"; import { intro } from "./intro.js"; import { resumeNav } from "./nav.js"; import { parseCoords } from "./coords.js";
 
 // ---------- ייבוא ----------
 export async function importFiles(files) {
@@ -14,14 +14,15 @@ export async function importFiles(files) {
       p = { ...p, waypoints: [...p.waypoints, ...r.waypoints.map(w => ({ ...w, id: M.uid(), lock: false }))] }; wps += r.waypoints.length; if (r.note) note = r.note;
     } catch (e) { bad.push(`${esc(f.name || "קובץ")}: ${esc(e.message || "לא נקרא")}`); console.warn(e); }
   }
+  const then = got.length ? after : null; after = null;
   if (got.length) {
-    if (first && p.name === "פרויקט חדש") p = { ...p, name: got[0].name }; p = { ...p, active: got[0].id }; if (S.mode !== "edit") closeMode(); commit(p, "פתיחת קובץ", { head: 0 }); DB.addVersion(p, "נפתח: " + got[0].name).catch(() => {});
+    if (first && p.name === "פרויקט חדש") p = { ...p, name: got[0].name }; p = { ...p, active: got[0].id }; if (S.mode !== "edit") closeMode(); commit(p, "פתיחת קובץ", { head: 0 }); if (then) setTimeout(() => { if (S.mode === "edit") { hideToast(); setMode(then); } }, 0); DB.addVersion(p, "נפתח: " + got[0].name).catch(() => {});
     const go = () => fit(got.map(t => M.flat(t).pts)); S.ready ? go() : S.onReady = go;
   }
   if (bad.length) toast(bad.join("<br>"), { err: true }); else if (note) toast(esc(note), { ms: 9000 }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else toast("גררו את הידיות בציר כדי לקצר, או הקישו על המסלול במפה", { ms: 6500 });
 }
 $("file").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; await importFiles(f); };
-const pick = () => $("file").click();
+let after = null; const pick = then => { after = typeof then === "string" ? then : null; $("file").click(); };
 let dc = 0; const hasF = e => [...(e.dataTransfer?.types || [])].includes("Files");
 addEventListener("dragenter", e => { if (hasF(e)) { dc++; $("drop").hidden = false; } }); addEventListener("dragleave", e => { if (hasF(e) && --dc <= 0) { dc = 0; $("drop").hidden = true; } }); addEventListener("dragover", e => { if (hasF(e)) e.preventDefault(); });
 addEventListener("drop", e => { if (!hasF(e)) return; e.preventDefault(); dc = 0; $("drop").hidden = true; if (!$("intro").hidden) S.closeIntro?.(); importFiles(e.dataTransfer.files); });
@@ -32,7 +33,7 @@ async function demo() {
 // ---------- פעולות עריכה ----------
 const range = () => { const t = T(), f = M.flat(t), [a, b] = selR(); return { t, f, a, b }; };
 const acts = {
-  close: closeMode, undo, redo, open: pick, demo, drawnew: () => setMode("draw", { fresh: true, end: "new" }), export: () => setMode("export"), draw: () => setMode("draw"), join: () => setMode("join"), clips: () => setMode("clips"), shorten: () => setMode("shorten"), match: () => setMode("match"), clean: () => setMode("clean"), compare: () => setMode("compare"), details: () => setMode("details"), replace: openReplace,
+  close: closeMode, undo, redo, open: () => pick(), opennav: () => pick("nav"), demo, drawnew: () => setMode("draw", { fresh: true, end: "new" }), export: () => setMode("export"), draw: () => setMode("draw"), join: () => setMode("join"), clips: () => setMode("clips"), shorten: () => setMode("shorten"), match: () => setMode("match"), clean: () => setMode("clean"), compare: () => setMode("compare"), details: () => setMode("details"), replace: openReplace,
   unsel() { S.sel = S.pick = null; render(); },
   split() { const t = T(), f = M.flat(t); if (S.head < 5 || S.head > f.len - 5) return toast("גררו את הסמן בציר למקום הפיצול, ואז לחצו שוב"); const x = M.splitAt(t, S.head); if (x.clips.length === t.clips.length) return toast("כבר יש כאן חיתוך"); try { navigator.vibrate?.(15); } catch {} commit(withTrack(x), "פיצול"); const d = S.head; toast("המסלול פוצל לשני קטעים", { act: "להפריד למסלולים", fn: () => { const t = T(), r = M.cutAt(t.clips, d), a = M.setClips(t, r.clips.slice(0, r.k)), b = r.clips.slice(r.k); const q = addTrack(t.name + " ב׳", b, withTrack(a), { srcs: t.srcs }); commit({ ...q.p, active: t.id }, "הפרדה לשני מסלולים", { msg: "נוצרו שני מסלולים" }); }, ms: 7000 }); },
   del() { const { t, f, a, b } = range(); guard(M.locksIn(t, P().waypoints, a, b), () => { const x = M.removeRange(t, a, b), g = x.clips.length ? M.flat(x).gaps.length > f.gaps.length : false; commit(withTrack(x), "מחיקת קטע", { ghost: sub(f, a, b), head: a, msg: `נמחקו ${km(b - a)}${g ? ". נשאר פער שאפשר לחבר" : ""}` }); }); },
@@ -79,17 +80,19 @@ async function fadeInfo() {
   fi = { tr: tr && L.reduce((q, l) => q + trailShare(l, G.cumLen(l), tr) * G.lineLen(l), 0) / len, nr: z && s(z.nrAll), mil: z && s(z.milAll) }; if (!fade.hidden && !fade.matches(":active")) fadeUI();
 }
 const fadeOpen = v => { fade.hidden = !v; $("fade-btn")?.setAttribute("aria-expanded", v); if (v) { layersOpen(false); hideToast(); fk = null; fadeUI(); fadeInfo(); } };
-S.onRender = () => { if (!fade.hidden) { fadeUI(); fadeInfo(); } };
+S.onRender = () => { $("nav-btn").hidden = !(S.mode === "edit" && T() && !T().hidden); if (!fade.hidden) { fadeUI(); fadeInfo(); } };
 fade.addEventListener("input", e => { const k = e.target.dataset.op; if (!k) return; const v = +e.target.value; setOp({ [k]: v / 100 }); fade.querySelector(`[data-o="${k}"]`).textContent = v + "%"; fade.querySelectorAll("[data-pre]").forEach(b => b.setAttribute("aria-pressed", "false")); });
 fade.addEventListener("click", e => { if (e.target.closest("[data-x]")) return fadeOpen(false); const b = e.target.closest("[data-pre]"); if (!b) return; const [on, off] = b.dataset.pre.split(",").map(Number); setOp(others() ? { on, off } : { on }); fadeUI(); });
 document.addEventListener("click", e => { if (e.target.closest("#fade-btn")) fadeOpen(fade.hidden); else if (!fade.hidden && e.target.closest(".top, .maplibregl-popup")) fadeOpen(false); });
 addEventListener("keydown", e => { if (e.key === "Escape" && !fade.hidden) fadeOpen(false); });
 
+$("nav-btn").innerHTML = ic("nav") + "ניווט"; $("nav-btn").onclick = () => { fadeOpen(false); setMode("nav"); fit([M.flat(T()).pts]); };
+
 // ---------- חיפוש ----------
 const q = $("q"), res = $("results"); let hits = [];
 const norm = s => s.replace(/[״"׳'`-]/g, " ").replace(/\s+/g, " ").trim();
 async function search(online) {
-  const s = norm(q.value); if (s.length < 2) return res.classList.remove("open"); hits = []; const c = q.value.match(/(-?\d+\.\d+)[,\s]+(-?\d+\.\d+)/); if (c) { let [a, b] = [+c[1], +c[2]]; if (a > 34 && a < 36.5 && b > 29 && b < 34) [a, b] = [b, a]; if (Math.abs(a) <= 90 && Math.abs(b) <= 180) hits.push({ n: `${a}, ${b}`, t: "נקודת ציון", p: [b, a] }); }
+  const s = norm(q.value), co = parseCoords(q.value); if (s.length < 2) return res.classList.remove("open"); hits = []; if (co) { if (co.short) { res.innerHTML = '<li class="none">זה קישור מקוצר, והנ״צ לא כתוב בו. פתחו אותו, העתיקו משם את הנ״צ והדביקו כאן.</li>'; return res.classList.add("open"); } hits = [{ n: `${co.p[1].toFixed(5)}, ${co.p[0].toFixed(5)}`, t: co.t, p: co.p }]; res.innerHTML = `<li><button data-i="0"><span class="n">${hits[0].n}</span><small>${co.t}</small></button></li>`; return res.classList.add("open"); }
   const [po, sr] = await Promise.all([loadData("pois").catch(() => null), loadData("streams").catch(() => null)]); if (norm(q.value) !== s) return; const seen = new Set();
   for (const [f, t] of [[sr, "נחל"], [po, "נקודת עניין"]]) for (const x of f?.features || []) { const nm = x.properties.name; if (!nm || !norm(nm).includes(s) || seen.has(nm)) continue; seen.add(nm); const g = x.geometry, l = g.type === "Point" ? null : g.type === "LineString" ? g.coordinates : g.coordinates[0]; hits.push({ n: nm, t, p: l ? l[l.length >> 1] : g.coordinates }); if (hits.length > 40) break; }
   hits.sort((a, b) => norm(b.n).startsWith(s) - norm(a.n).startsWith(s) || a.n.length - b.n.length); hits = hits.slice(0, 7);
@@ -97,7 +100,8 @@ async function search(online) {
   res.innerHTML = hits.map((h, i) => `<li><button data-i="${i}"><span>${esc(h.n)}</span><small>${h.t}</small></button></li>`).join("") + (online ? hits.length ? "" : '<li class="none">לא נמצא מקום בשם הזה</li>' : `<li><button data-i="net"><span>חיפוש יישובים ומקומות נוספים</span></button></li>`); res.classList.add("open");
 }
 let qt = 0; q.oninput = () => { clearTimeout(qt); qt = setTimeout(search, 150); }; q.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); search(true); } if (e.key === "Escape") { res.classList.remove("open"); q.blur(); } };
-res.onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.i === "net") return search(true); const h = hits[+b.dataset.i]; res.classList.remove("open"); q.blur(); S.map.flyTo({ center: h.p, zoom: 14, duration: 900 }); if (S.mode === "edit" && T()) poiPop(h.p, h.n); };
+res.onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.i === "net") return search(true); if (b.dataset.i === "paste") return navigator.clipboard.readText().then(t => { const c = parseCoords(t); q.value = t.trim().slice(0, 300); if (!c) toast("לא נמצאה נקודת ציון במה שהועתק"); search(); }).catch(() => { q.focus(); toast("ההדבקה נחסמה. לחצו לחיצה ארוכה בשורת החיפוש ובחרו הדבקה"); }); const h = hits[+b.dataset.i]; res.classList.remove("open"); q.blur(); if (parseCoords(q.value)) q.value = ""; S.map.flyTo({ center: h.p, zoom: 14, duration: 900 }); if (S.mode === "edit" || S.mode === "dest") setMode("dest", { p: h.p, name: h.n }); };
+q.addEventListener("focus", () => { if (q.value || !navigator.clipboard?.readText) return; res.innerHTML = `<li><button data-i="paste"><span>הדבקת נ״צ או קישור שקיבלתם</span></button></li>`; res.classList.add("open"); });
 document.addEventListener("pointerdown", e => { if (!e.target.closest(".search")) res.classList.remove("open"); if (!e.target.closest("#layers,#layers-btn")) layersOpen(false); });
 
 // ---------- עלייה ----------
@@ -118,4 +122,5 @@ else if (!localStorage.getItem("tf_seen2")) { S.intro(); if (!P().tracks.length)
 window.launchQueue?.setConsumer(async l => { if (l.files?.length) { S.closeIntro?.(); importFiles(await Promise.all(l.files.map(f => f.getFile()))); } });
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
 navigator.storage?.persist?.().catch(() => {});
+resumeNav();
 window.TEFER = { S, P, T, M, importFiles };

@@ -150,3 +150,28 @@ body.tall .hint { bottom: auto; top: calc(112px + env(safe-area-inset-top)); }
 body.tall .fade { display: none; }
 .fade .under b .n { display: inline; font-size: 16px; color: var(--ink); }
 @media (max-width: 899px) { body:has(#fade:not([hidden])) .maplibregl-ctrl-bottom-right, body:has(#fade:not([hidden])) .maplibregl-ctrl-bottom-left { bottom: calc(300px + env(safe-area-inset-bottom)); } }
+
+/* התחלה וסוף */
+.ends #tl-a::before, .ends #tl-b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #15803d; margin-inline-end: 4px; vertical-align: 1px; } .ends #tl-b::before { background: #b91c1c; border-radius: 2px; }
+.endl { background: #b91c1c; color: #fff; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 2px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.28); pointer-events: none; white-space: nowrap; } .endl.start { background: #15803d; }
+
+/* חיבור מסלולים */
+.jl { display: flex; align-items: center; gap: 10px; } .jl > div { flex: 1; min-width: 0; display: grid; gap: 5px; } .jl .btn { flex: none; flex-direction: column; font-size: 12px; gap: 3px; padding: 8px 10px; align-self: stretch; }
+.jr { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-width: 0; } .jr i, .jm { width: 24px; height: 24px; border-radius: 50%; background: var(--c); color: #fff; font: 700 13px Heebo; display: grid; place-items: center; flex: none; } .jr b { font-size: 14px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .jr small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.jm { width: 30px; height: 30px; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.32); pointer-events: none; }
+
+/* יעד */
+.destm { color: #b91c1c; pointer-events: none; } .destm svg.i { width: 42px; height: 42px; fill: #fff; stroke-width: 2; display: block; filter: drop-shadow(0 2px 4px rgba(0,0,0,.35)); }
+.list .li { display: flex; align-items: center; gap: 10px; min-width: 0; } .list .li svg.i { width: 19px; height: 19px; color: var(--muted); flex: none; } .maplibregl-popup-content .btn + .btn { margin-top: 6px; }
+
+/* ניווט */
+.nav-btn { position: absolute; z-index: 4; left: 12px; bottom: calc(var(--panel-h) + 20px + env(safe-area-inset-bottom)); height: 46px; padding: 0 18px 0 16px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: 600 15px Heebo; display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 4px 14px rgba(17,24,39,.3); transition: transform .1s ease-out, opacity .2s; } .nav-btn svg.i { width: 18px; height: 18px; } .nav-btn:active { transform: scale(.96); }
+body.tall .nav-btn, body:has(#fade:not([hidden])) .nav-btn { opacity: 0; pointer-events: none; } body:has(.nav-btn:not([hidden])) .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin-bottom: 62px; }
+body.navon .top, body.navon .quick, body.navon #fade-btn { display: none; }
+.navtop { position: absolute; z-index: 6; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; margin: 0 auto; max-width: 520px; border-radius: 20px; padding: 11px 14px; display: flex; align-items: center; gap: 13px; background: rgba(17,24,39,.93); color: #fff; } .navtop b { display: block; font-size: 20px; font-weight: 700; line-height: 1.2; } .navtop small { font-size: 13.5px; opacity: .85; } .navtop .n { color: inherit; }
+.ni { width: 46px; height: 46px; flex: none; display: grid; place-items: center; transition: transform .25s; } .ni svg.i { width: 36px; height: 36px; stroke-width: 2.2; } .navtop.off { background: #b91c1c; } .navtop.ok { background: #15803d; }
+.navs { flex: 1; display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; padding-inline-end: 8px; } .navs b { display: block; font-size: 20px; font-weight: 700; line-height: 1.15; white-space: nowrap; } .navs small { font-size: 12px; color: var(--muted); } .pillb.end { background: #b42318; }
+.navp { position: relative; direction: ltr; height: 46px; margin-bottom: 8px; } .navp svg { width: 100%; height: 100%; display: block; border-radius: 8px; } .navp .a { fill: #e3b3c6; } .navp rect { fill: rgba(255,255,255,.62); } .navp i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); } .navp i::after { content: ""; position: absolute; top: -4px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: #0b6bcb; border: 2px solid #fff; box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0,0,0,.2); }
+.navm { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 13px; color: var(--muted); min-height: 20px; } .navm .w { color: #8a4b00; font-weight: 500; } .nb .btn { padding: 6px; font-size: 13px; white-space: nowrap; } #nav-off { display: flex; align-items: center; gap: 6px; min-height: 18px; } #nav-off svg.i { width: 15px; height: 15px; color: #15803d; }
+.medot { width: 22px; height: 22px; border-radius: 50%; background: #0b6bcb; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.4); box-sizing: border-box; pointer-events: none; } .medot.h::before { content: ""; position: absolute; left: 50%; top: -19px; width: 34px; height: 24px; margin-left: -17px; background: linear-gradient(0deg, rgba(11,107,203,.6), rgba(11,107,203,0)); clip-path: polygon(50% 100%, 0 0, 100% 0); }
+body:has(#hint.show) .nav-btn { opacity: 0; pointer-events: none; }

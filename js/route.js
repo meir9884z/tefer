@@ -9,7 +9,7 @@ export function dec6(s) {
   while (i < s.length) { for (const k of [0, 1]) { let r = 0, sh = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32); const d = r & 1 ? ~(r >> 1) : r >> 1; if (k) lo += d; else la += d; } o.push([lo / 1e6, la / 1e6]); }
   return o;
 }
-const PED = { costing: "pedestrian", costing_options: { pedestrian: { max_hiking_difficulty: 6, use_ferry: 0, max_distance: 100000 } }, directions_type: "none" };
+const PED = { costing: "pedestrian", costing_options: { pedestrian: { max_hiking_difficulty: 6, use_ferry: 0, max_distance: 300000 } }, directions_type: "none" };
 const legs = t => t.legs.reduce((a, l) => { const c = dec6(l.shape); return a.concat(a.length ? c.slice(1) : c); }, []);
 // הקצוות של המסלול לא תמיד על שביל. הגישה אליו נוספת כקו ישר ומדווחת, ולא מוסתרת
 function dock(line, a, b) {
@@ -62,7 +62,7 @@ function demTile(z, x, y) {
       const d = g.getImageData(0, 0, 256, 256).data, o = new Float32Array(65536); for (let i = 0; i < 65536; i++) o[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
       return o;
     })().catch(() => { dem.delete(k); return null; }));
-    if (dem.size > 200) dem.delete(dem.keys().next().value);
+    if (dem.size > 320) dem.delete(dem.keys().next().value);
   }
   return dem.get(k);
 }
@@ -89,10 +89,10 @@ function call(msg, onStep, transfer) {
     worker.onerror = e => { for (const w of wait.values()) w.no(new Error(e.message || "worker")); wait.clear(); worker.terminate(); worker = null; }; }
   const id = ++seq; return new Promise((ok, no) => { wait.set(id, { ok, no, onStep }); worker.postMessage({ ...msg, id }, transfer); });
 }
-export const MAX_TERRAIN = 12000;
-async function mosaic(pts, pad) {
-  const [w, s, e, n] = bbox(pts, pad); let z = 13;
-  while (z > 11 && (px(e, z) - px(w, z)) * (py(s, z) - py(n, z)) > 1.4e6) z--;
+export const MAX_TERRAIN = 120000; const DETAIL = 12000;
+async function mosaic(pts, pad, z = 13, lim = 1.4e6, zMin = 11) {
+  const [w, s, e, n] = bbox(pts, pad);
+  while (z > zMin && (px(e, z) - px(w, z)) * (py(s, z) - py(n, z)) > lim) z--;
   const x0 = Math.floor(px(w, z)), y0 = Math.floor(py(n, z)), W = Math.ceil(px(e, z)) - x0, H = Math.ceil(py(s, z)) - y0, elev = new Float32Array(W * H), jobs = [];
   for (let tx = x0 >> 8; tx <= (x0 + W - 1) >> 8; tx++) for (let ty = y0 >> 8; ty <= (y0 + H - 1) >> 8; ty++) jobs.push(demTile(z, tx, ty).then(t => {
     if (!t) throw new RouteError("נתוני הגובה לא נטענו. בדקו את החיבור ונסו שוב");
@@ -100,12 +100,39 @@ async function mosaic(pts, pad) {
   }));
   await Promise.all(jobs); return { z, x0, y0, W, H, elev };
 }
-export async function terrainRoutes({ start, goal, vias = [], lines = [], onStep }) {
-  const D = goal ? lineLen([start, ...vias, goal]) : 0; if (D > MAX_TERRAIN) throw new RouteError(`ניתוח שטח אפשרי עד ${MAX_TERRAIN / 1000} ק״מ בקו ישר`);
-  const m = await mosaic(goal ? [start, ...vias, goal] : [start], goal ? Math.max(700, Math.min(2500, D * .45)) : 2500);
+async function pool(jobs, k = 3) { const out = []; let i = 0; await Promise.all(Array.from({ length: k }, async () => { while (i < jobs.length) { const j = i++; out[j] = await jobs[j](); } })); return out; }
+const half = (l, d, second) => { const c = cumLen(l), m = lerpAt(l, c, d), i = c.findIndex(x => x > d); return second ? [m, ...l.slice(i)] : [...l.slice(0, i), m]; };
+const lerpAt = (l, c, d) => { const i = Math.max(1, c.findIndex(x => x >= d)), t = (d - c[i - 1]) / (c[i] - c[i - 1] || 1); return lerpPt(l[i - 1], l[i], t).slice(0, 2); };
+// מסלול שטח ארוך: קודם כיוון כללי ברשת גסה, אחר כך כל 7 ק״מ ברזולוציה מלאה, ולבסוף מחשבים מחדש סביב כל תפר כדי שלא תישאר פנייה מלאכותית
+async function longTerrain({ stops, onStep, alive }) {
+  const routes = [], Q = { cliffs: true, zones: true, tiles: 0, miss: 0, cell: 0 }, check = () => { if (alive && !alive()) throw new RouteError("הופסק"); }, prog = { done: 0, total: 0 }, seen = q => { Q.cliffs &&= q.cliffs; Q.zones &&= q.zones; Q.miss += q.miss; Q.tiles += q.tiles; Q.cell = Math.max(Q.cell, q.cell); };
+  const leg = async (a, b, guide, prof) => { for (const pad of [900, 2600]) { check(); const m = await mosaic([a, b, ...guide], pad), r = await call({ ...m, mode: "leg", start: a, goal: b, prof }, null, [m.elev.buffer]); if (r.line) { seen(r.quality); return r.line; } } return null; };
+  const work = async prof => {
+    const all = [];
+    for (let i = 1; i < stops.length; i++) { check(); const a = stops[i - 1], b = stops[i], D = hav(a, b), m = await mosaic([a, b], Math.min(12000, Math.max(2500, D * .16)), 12, 1.3e6, 9), r = await call({ ...m, mode: "coarse", start: a, goal: b, prof }, null, [m.elev.buffer]); if (!r.legs) return null; all.push(r.legs); }
+    prog.total += all.reduce((s, l) => s + l.length * 2 - 1, 0); const tick = x => { prog.done++; onStep?.({ ...prog }); return x; }; let line = [];
+    for (const L of all) {
+      const A = await pool(L.map(l => () => leg(l.a, l.b, l.guide, prof).then(tick))); if (A.some(x => !x)) return null; const mid = A.map(l => lineLen(l) / 2);
+      const B = await pool(A.slice(1).map((l, i) => async () => { const p = half(A[i], mid[i], true), q = half(l, mid[i + 1]), r = await leg(p[0], q[q.length - 1], [...p, ...q], prof); return tick(r || [...p, ...q.slice(1)]); }));
+      const parts = A.length > 1 ? [half(A[0], mid[0]), ...B, half(A[A.length - 1], mid[mid.length - 1], true)] : A; for (const p of parts) line = line.concat(line.length ? p.slice(1) : p);
+    }
+    return line;
+  };
+  for (const prof of ["gentle", "direct"]) { const line = await work(prof); if (line) routes.push({ prof, line }); }
+  const { reports } = await analyzeLines(routes.map(r => r.line), alive); routes.forEach((r, i) => r.report = reports[i]);
+  if (routes.length === 2 && Math.abs(routes[0].report.dist - routes[1].report.dist) < 60 && Math.abs(routes[0].report.up - routes[1].report.up) < 15) routes.pop();
+  return { routes, quality: Q, reports: [] };
+}
+export async function terrainRoutes({ start, goal, vias = [], lines = [], onStep, alive }) {
+  const stops = goal ? [start, ...vias, goal] : [start], D = lineLen(stops); if (D > MAX_TERRAIN) throw new RouteError(`ניתוח שטח אפשרי עד ${MAX_TERRAIN / 1000} ק״מ בקו ישר`);
+  if (D > DETAIL) { const [r, l] = [await longTerrain({ stops, onStep, alive }), lines.length ? await analyzeLines(lines, alive).catch(() => null) : null]; return { ...r, reports: l?.reports || [] }; }
+  const m = await mosaic(stops, goal ? Math.max(700, Math.min(2500, D * .45)) : 2500);
   return call({ ...m, mode: "route", start, goal, vias, lines }, onStep, [m.elev.buffer]);
 }
-export async function analyzeLines(lines) {
-  const all = lines.flat(), m = await mosaic(all, 300); if (m.z < 12) throw new RouteError("הקטע ארוך מדי לניתוח מפורט");
-  return call({ ...m, mode: "analyze", lines }, null, [m.elev.buffer]);
+export async function analyzeLines(lines, alive) {          // קו ארוך נבדק בחתיכות של 9 ק״מ, והתוצאות מסוכמות
+  if (lines.reduce((s, l) => s + lineLen(l), 0) <= DETAIL) { const m = await mosaic(lines.flat(), 300); return call({ ...m, mode: "analyze", lines }, null, [m.elev.buffer]); }
+  const jobs = []; let quality = null;
+  lines.forEach((line, k) => { const pts = densify(line, 200); let c = [pts[0]], d = 0; const cut = () => { const l = c; if (l.length > 1) jobs.push({ k, l }); }; for (let i = 1; i < pts.length; i++) { c.push(pts[i]); d += hav(pts[i - 1], pts[i]); if (d > 9000) { cut(); c = [pts[i]]; d = 0; } } cut(); });
+  const R = await pool(jobs.map(j => async () => { if (alive && !alive()) throw new RouteError("הופסק"); const m = await mosaic(j.l, 300), r = await call({ ...m, mode: "analyze", lines: [j.l] }, null, [m.elev.buffer]); quality = r.quality; return r.reports[0]; }));
+  const reports = lines.map((_, k) => { const o = {}; R.forEach((r, i) => { if (jobs[i].k === k) for (const x in r) o[x] = x === "max" ? Math.max(o[x] || 0, r[x]) : (o[x] || 0) + r[x]; }); return o; }); return { reports, quality };
 }

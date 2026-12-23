@@ -66,4 +66,4 @@ test("טיפוס מצטבר: רעש לא נספר", () => {
   const P = Array.from({ length: 400 }, (_, i) => at(i * 10, 0)), c = cumLen(P); assert.ok(climb(P, P.map((_, i) => 200 + (i % 2 ? 1.5 : -1.5)), c).up < 5); near(climb(P, P.map((_, i) => i < 200 ? i : 400 - i), c).up, 200, 12);
 });
 test("שקיעה בירושלים ב־21 בדצמבר סביב 16:39", () => { const s = sunTimes(new Date(2026, 11, 21), 35.2, 31.78).set; const m = s.getUTCHours() * 60 + s.getUTCMinutes(); near(m, 14 * 60 + 39, 5); });
-test("זמן הליכה", () => { near(walkHours(8000, 0, 0), 2, .01); assert.ok(walkHours(8000, 600, 600) > 3); });
+test("זמן הליכה", () => { near(walkHours(3950, 0, 0), 1, .001); near(walkHours(3600, 326, 0) * 60, 93, 4); near(walkHours(6400, 783, 51) * 60, 193, 8); near(walkHours(14400, 1185, 386) * 60, 382, 16); near(walkHours(4600, 0, 336) * 60, 83, 3); });

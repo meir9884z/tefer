@@ -91,10 +91,12 @@ export function initMap(map) {
   add("ghost-l", "ghost", { "line-color": ["coalesce", ["get", "c"], "#111827"], "line-width": w(3, 6), "line-opacity": .5, "line-opacity-transition": { duration: 600 } });
   add("alts-c", "alts", { "line-color": "#fff", "line-width": ["case", ["get", "on"], 10, 6] }); add("alts-l", "alts", { "line-color": ["get", "c"], "line-width": ["case", ["get", "on"], 5.5, 3], "line-opacity": ["case", ["get", "on"], 1, .6] }, { filter: ["!", ["get", "dash"]] }); add("alts-d", "alts", { "line-color": ["get", "c"], "line-width": ["case", ["get", "on"], 5.5, 3], "line-opacity": ["case", ["get", "on"], 1, .6], "line-dasharray": [1.4, 1.7] }, { filter: ["get", "dash"] });
   add("draft-c", "draft", { "line-color": "#fff", "line-width": 9 }); add("draft-l", "draft", { "line-color": ["get", "c"], "line-width": 5 });
-  const cv = document.createElement("canvas"); cv.width = cv.height = 28; const g = cv.getContext("2d"); g.lineWidth = 5; g.lineCap = g.lineJoin = "round"; g.strokeStyle = "#fff"; g.beginPath(); g.moveTo(10, 7); g.lineTo(18, 14); g.lineTo(10, 21); g.stroke(); map.addImage("arrow", g.getImageData(0, 0, 28, 28), { pixelRatio: 2.6 });
-  map.addLayer({ id: "trk-a", type: "symbol", source: "trk", filter: act, minzoom: 11, layout: { "symbol-placement": "line", "symbol-spacing": 70, "icon-image": "arrow", "icon-allow-overlap": true, "icon-ignore-placement": true }, paint: { "icon-opacity": op } });
+  const cv = document.createElement("canvas"); cv.width = cv.height = 36; const g = cv.getContext("2d"); g.lineCap = g.lineJoin = "round"; for (const [w, c] of [[11, "rgba(17,24,39,.82)"], [5.4, "#fff"]]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(13, 9); g.lineTo(23, 18); g.lineTo(13, 27); g.stroke(); } map.addImage("tf-dir", g.getImageData(0, 0, 36, 36), { pixelRatio: 3 });   // השם "arrow" תפוס במפת הבסיס, ולכן הופיע שם חץ אפור במקום שלנו
+  endIcons(map);
+  map.addLayer({ id: "trk-a", type: "symbol", source: "trk", filter: act, minzoom: 9.5, layout: { "symbol-placement": "line", "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 10, 60, 14, 90], "icon-size": ["interpolate", ["linear"], ["zoom"], 10, .7, 14, 1], "icon-rotation-alignment": "map", "icon-image": "tf-dir", "icon-allow-overlap": true, "icon-ignore-placement": true }, paint: { "icon-opacity": op } });
   map.addLayer({ id: "spots", type: "circle", source: "spots", paint: { "circle-radius": 8, "circle-color": ["coalesce", ["get", "c"], "#dc2626"], "circle-opacity": .85, "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
-  map.addLayer({ id: "ends", type: "circle", source: "ends", paint: { "circle-radius": 6.5, "circle-color": ["get", "c"], "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
+  map.addLayer({ id: "ends", type: "symbol", source: "ends", layout: { "icon-image": ["get", "i"], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotation-alignment": "viewport", "symbol-sort-key": ["get", "z"] } });
+  map.on("zoom", () => { const f = endsF(); if (f && twin(f) !== S.twin) drawEnds(); });
   map.addLayer({ id: "head", type: "circle", source: "head", paint: { "circle-radius": 7.5, "circle-color": "#111827", "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
   S.ready = true;
 }
@@ -110,10 +112,9 @@ function drawTracks() {
 }
 const pool = { a: null, b: null }, wpM = [], gapM = [];
 export function renderMap() {
-  if (!S.ready) return; const p = P(), t = T(), ends = []; drawTracks();
+  if (!S.ready) return; const p = P(), t = T(); drawTracks();
   const f = t && !t.hidden && !S.hideEdit ? M.flat(t) : null;
-  if (f) { ends.push(ptf(f.pts[f.pts.length - 1], { c: "#991b1b" }), ptf(f.pts[0], { c: "#15803d" })); }
-  setSrc("ends", fc(ends)); setSrc("gaps", fc(f ? f.gaps.map(g => ls([g.a, g.b])) : []));
+  drawEnds(); setSrc("gaps", fc(f ? f.gaps.map(g => ls([g.a, g.b])) : []));
   setSrc("orig", fc(S.showOrig && t ? origLines(t).map(l => ls(l)) : []));
   gapM.forEach(m => m.remove()); gapM.length = 0;
   if (f && S.mode === "edit") for (const g of f.gaps.slice(0, 8)) { const b = document.createElement("button"); b.className = "gapb"; b.innerHTML = ic("join") + "חיבור"; b.setAttribute("aria-label", `חיבור פער של ${Math.round(g.len)} מטר`); b.onclick = e => { e.stopPropagation(); modes.connect.gap(g); }; gapM.push(new maplibregl.Marker({ element: b }).setLngLat([(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2]).addTo(S.map)); }
@@ -121,6 +122,17 @@ export function renderMap() {
   for (const w of p.waypoints) { const b = document.createElement("button"); b.className = "wpm" + (w.lock ? " lock" : ""); b.title = w.name; b.setAttribute("aria-label", w.name + (w.lock ? ", נקודת חובה" : "")); b.onclick = e => { e.stopPropagation(); if (S.mode !== "edit" && S.mode !== "wp") return modes[S.mode].tap?.({ lng: w.p[0], lat: w.p[1] }, S.map.project([w.p[0], w.p[1]])); setMode("wp", { w }); }; wpM.push(new maplibregl.Marker({ element: b, anchor: "bottom" }).setLngLat(w.p).addTo(S.map)); }
   drawSel(); drawHead();
 }
+// התחלה: משולש "נגן" בירוק. סוף: ריבוע "עצור" באדום. כשהם נופלים על אותו מקום במסך (מסלול מעגלי) מופיע תג אחד עם שניהם
+function endIcons(map) {
+  const R = 3, mk = (id, w, h, draw) => { const c = document.createElement("canvas"); c.width = w * R; c.height = h * R; const g = c.getContext("2d"); g.scale(R, R); draw(g); map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: R }); };
+  const disc = (g, x, y, c) => { g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = c; g.fill(); }, play = (g, x, y) => { g.fillStyle = "#fff"; g.beginPath(); g.moveTo(x - 2.6, y - 4.2); g.lineTo(x + 4.6, y); g.lineTo(x - 2.6, y + 4.2); g.closePath(); g.fill(); }, stop = (g, x, y) => { g.fillStyle = "#fff"; g.fillRect(x - 3.2, y - 3.2, 6.4, 6.4); };
+  const pill = (g, x, w) => { g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x, 1, w, 24, 12); g.fill(); };
+  mk("tf-start", 26, 26, g => { pill(g, 1, 24); disc(g, 13, 13, "#15803d"); play(g, 13, 13); }); mk("tf-end", 26, 26, g => { pill(g, 1, 24); disc(g, 13, 13, "#b91c1c"); stop(g, 13, 13); });
+  mk("tf-both", 46, 26, g => { pill(g, 1, 44); disc(g, 13, 13, "#15803d"); play(g, 13, 13); disc(g, 33, 13, "#b91c1c"); stop(g, 33, 13); });
+}
+const endsF = () => { const t = T(); return t && !t.hidden && !S.hideEdit ? M.flat(t) : null; };
+const twin = f => { const a = f.pts[0], b = f.pts[f.pts.length - 1], p = S.map.project([a[0], a[1]]), q = S.map.project([b[0], b[1]]); return Math.hypot(p.x - q.x, p.y - q.y) < 19; };
+function drawEnds() { const f = endsF(), e = []; if (f) { const a = f.pts[0], b = f.pts[f.pts.length - 1]; S.twin = twin(f); if (S.twin) e.push(ptf(a, { i: "tf-both", z: 2 })); else e.push(ptf(b, { i: "tf-end", z: 1 }), ptf(a, { i: "tf-start", z: 2 })); } setSrc("ends", fc(e)); }
 export const origLines = t => { const ids = new Set(t.srcs || []); return Object.entries(P().sources).filter(([id]) => ids.has(id)).flatMap(([, s]) => s.segs); };
 function drawSel() {
   const t = T(), f = t && !t.hidden ? M.flat(t) : null, on = f && partial() && S.mode === "edit";
@@ -139,7 +151,7 @@ function dragHandle(k, m) { learn("hands");                    // הידית נ�
   if (S.sel) { let { a, b } = S.sel; if (k === "a") a = Math.min(q.d, b - 5); else b = Math.max(q.d, a + 5); S.sel = { a: Math.max(0, a), b: Math.min(f.len, b) }; S.head = S.sel[k]; } else S.pick = S.head = q.d;
   const c = G.pointAt(f.pts, f.cum, S.sel ? S.sel[k] : S.pick); m.setLngLat([c[0], c[1]]); drawSel(); drawHead(); tl.a = S.sel?.a ?? 0; tl.b = S.sel?.b ?? f.len; tl.head = S.head; tl.draw(); liveStats();
 }
-function drawHead() { const t = T(); if (!t || t.hidden || S.mode !== "edit") return setSrc("head", fc([])); const f = M.flat(t); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, S.head))])); }
+function drawHead() { const t = T(); if (!t || t.hidden || S.mode !== "edit") return setSrc("head", fc([])); const f = M.flat(t); if (S.head < 1 || S.head > f.len - 1) return setSrc("head", fc([])); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, S.head))])); }
 export function pad() { const h = $("panel").offsetHeight; return { top: Math.min(120, innerHeight * .16), bottom: Math.min(h + 40, innerHeight * .62), left: 44, right: 60 }; }
 export function fit(lines, max = 16) { const pts = lines.flat(); if (!pts.length) return; const b = G.bbox(pts, 60); S.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad(), maxZoom: max, duration: reduce() ? 0 : 700 }); }
 
@@ -169,7 +181,7 @@ function renderTools() {
 export function render(animate) {
   const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
   if (S.mode === "edit") {
-    if (!t) { toolKey = ""; $("ph").innerHTML = `<div class="ttl">מתחילים מקובץ מסלול<small>GPX, KML, KMZ, TCX, FIT או GeoJSON</small></div>${S.h.past.length ? `<button class="rb" data-act="undo" aria-label="ביטול">${ic("undo")}</button>` : ""}`; $("pb").innerHTML = `<div class="body"><button class="primary" data-act="open">${ic("file")}פתיחת קובץ</button><div class="btns"><button class="btn" data-act="drawnew">${ic("pen")}שרטוט חדש</button><button class="btn" data-act="demo">${ic("path")}מסלול לדוגמה</button></div><p class="note">הגיע בוואטסאפ? שמרו אותו בקבצים או בהורדות, ואז בחרו אותו כאן. הקובץ נשאר במכשיר שלכם.</p></div>`; }
+    if (!t) { toolKey = ""; $("ph").innerHTML = `<div class="ttl">מתחילים מקובץ מסלול<small>GPX, KML, KMZ, TCX, FIT או GeoJSON</small></div>${S.h.past.length ? `<button class="rb" data-act="undo" aria-label="ביטול">${ic("undo")}</button>` : ""}`; $("pb").innerHTML = `<div class="body"><button class="primary" data-act="open">${ic("file")}פתיחת קובץ</button><div class="btns"><button class="btn" data-act="drawnew">${ic("pen")}שרטוט חדש</button><button class="btn" data-act="demo">${ic("path")}מסלול לדוגמה</button></div><div class="btns"><button class="btn" data-act="opennav">${ic("nav")}ניווט לפי קובץ</button></div><p class="note">הגיע בוואטסאפ? שמרו אותו בקבצים או בהורדות, ואז בחרו אותו כאן. הקובץ נשאר במכשיר שלכם.</p></div>`; }
     else {
       const f = M.flat(t), last = S.h.past[S.h.past.length - 1]?.label, nx = S.h.next[S.h.next.length - 1]?.label;
       $("ph").innerHTML = `<div class="st" role="button" tabindex="0" data-act="details" title="פרטי המסלול" aria-label="פרטי המסלול"></div><button class="rb" data-act="undo" ${last ? `title="ביטול: ${esc(last)}"` : "disabled"} aria-label="ביטול">${ic("undo")}</button><button class="rb" data-act="redo" ${nx ? "" : "disabled"} aria-label="ביצוע חוזר">${ic("redo")}</button><button class="pillb" data-act="export">${ic("share")}שיתוף</button>`;
@@ -216,7 +228,7 @@ export function editTap(ll, pt) {
     if (o.length > 1) toast("המסלול עובר כאן יותר מפעם אחת", { act: "המעבר השני", fn: () => { i = (i + 1) % o.length; put(); }, ms: 8000 }); else hideToast();
   }
 }
-export function poiPop(c, name) { const d = document.createElement("div"); d.innerHTML = `<b>${esc(name)}</b><button class="btn">${ic("lock")}לסמן כנקודת חובה</button>`; const pop = new maplibregl.Popup({ closeButton: false, offset: 12 }).setLngLat(c).setDOMContent(d).addTo(S.map); d.querySelector("button").onclick = () => { pop.remove(); addWp([c[0], c[1]], name, true); }; }
+export function poiPop(c, name) { const d = document.createElement("div"); d.innerHTML = `<b>${esc(name)}</b><button class="btn">${ic("lock")}לסמן כנקודת חובה</button><button class="btn go">${ic("nav")}להגיע לכאן</button>`; const pop = new maplibregl.Popup({ closeButton: false, offset: 12 }).setLngLat(c).setDOMContent(d).addTo(S.map); d.querySelector("button").onclick = () => { pop.remove(); addWp([c[0], c[1]], name, true); }; d.querySelector(".go").onclick = () => { pop.remove(); setMode("dest", { p: [c[0], c[1]], name }); }; }
 export function addWp(p, name = "נקודה", lock = false) { const w = { id: M.uid(), p: [p[0], p[1], null], name, desc: "", lock }; commit({ ...P(), waypoints: [...P().waypoints, w] }, "הוספת נקודה", { sel: S.sel }); setMode("wp", { w }); }
 
 // ---------- שטחי אש ושמורות לאורך קו ----------
