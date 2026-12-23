@@ -1,0 +1,69 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import { hav, lineLen, climb, cumLen, sunTimes, passes, walkHours } from "../js/geo.js";
+import * as M from "../js/model.js"; import * as S from "../js/smart.js";
+const K = 111320 * Math.cos(31.5 * Math.PI / 180), at = (x, y, e = null, t = null) => [35 + x / K, 31.5 + y / 111320, e, t];
+const line = (n, step = 10, y = 0, x0 = 0) => Array.from({ length: n }, (_, i) => at(x0 + i * step, y, 100 + i, 1.7e12 + i * 8000));
+const tr = (...cl) => M.mkTrack("t", cl.map(p => M.mkClip("rec", p)), "#000"), len = t => M.flat(t).len, near = (a, b, e = 3) => assert.ok(Math.abs(a - b) <= e, `${a} ≉ ${b}`);
+const key = pts => pts.map(p => p.join());
+
+test("חיתוך משתמש רק בנקודות שהוקלטו", () => {
+  const P = line(101), t = tr(P), o = new Set(key(P));
+  const k = M.keepRange(t, 203, 704); near(len(k), 500, 11); assert.ok(key(M.flat(k).pts).every(p => o.has(p)));
+  assert.equal(M.flat(t).pts.length, 101, "המסלול המקורי לא השתנה");
+});
+test("מחיקת אמצע יוצרת פער, ומרחק הפער לא נספר", () => {
+  const t = M.removeRange(tr(line(101)), 300, 600), f = M.flat(t); assert.equal(t.clips.length, 2); assert.equal(f.gaps.length, 1); near(f.gaps[0].len, 300, 11); near(f.len, 700, 11); assert.equal(M.segments(t).length, 2);
+});
+test("פיצול ואיחוד לא מאבדים מרחק ולא מכפילים נקודות בייצוא", () => {
+  const P = line(101), t = M.splitAt(tr(P), 500); assert.equal(t.clips.length, 2); near(len(t), 1000, 2); const s = M.segments(t); assert.equal(s.length, 1); assert.deepEqual(key(s[0]), key(P));
+});
+test("נקודות דלילות: חיתוך באמצע קטע ארוך יוצר נקודת ביניים", () => { near(len(M.keepRange(tr([at(0, 0), at(1000, 0)]), 250, 750)), 500, 1); });
+test("החלפה ושחזור מחזירים את ההקלטה המדויקת", () => {
+  const P = line(101), t = tr(P), r = M.replaceRange(t, 200, 500, M.mkClip("trail", [P[20], at(350, 80), P[50]]));
+  assert.ok(M.canRestore(r, 200, 500)); assert.ok(!M.canRestore(r, 0, 150)); const back = M.restoreRange(r, 0, 1e9); assert.deepEqual(key(M.segments(back)[0]), key(P));
+});
+test("שחזור של חצי מקטע שהוחלף מחזיר רק חצי", () => {
+  const P = line(101), r = M.replaceRange(tr(P), 200, 600, M.mkClip("match", [P[20], at(400, 5), P[60]])), h = M.restoreRange(r, 200, 400), ks = h.clips.map(c => c.kind);
+  assert.ok(ks.includes("match") && ks.includes("rec")); near(len(h), 1000, 8); assert.equal(M.flat(h).gaps.length, 0);
+});
+test("החלפה אחרי היפוך ואז שחזור שומרת על הכיוון", () => {
+  const P = line(51), t = M.reverseTrack(M.replaceRange(tr(P), 100, 300, M.mkClip("line", [P[10], P[30]]))), b = M.restoreRange(t, 0, 1e9); assert.deepEqual(key(M.segments(b)[0]), key(P.slice().reverse()));
+});
+test("היפוך כפול מחזיר למצב המקורי", () => { const P = line(50); assert.deepEqual(key(M.flat(M.reverseTrack(M.reverseTrack(tr(P)))).pts), key(P)); });
+test("העתקה, הדבקה והזזת קליפים", () => {
+  const t = tr(line(101)), c = M.slice(t, 100, 300), p = M.insertAt(t, 500, c); assert.equal(p.clips.length, 3); near(len(p), 1200, 25);
+  const m = M.moveClip(p, 0, 2); assert.equal(m.clips[2].pts[0], p.clips[0].pts[0]);
+});
+test("פער: גבולות משני הצדדים ומילוי", () => {
+  const t = M.removeRange(tr(line(101)), 300, 600), g = M.flat(t).gaps[0]; const r = M.range(t.clips, 0, g.d); assert.equal(r.j - r.i, 1);
+  const r2 = M.range(t.clips, g.d, 1e9); assert.equal(r2.j - r2.i, 1);
+  const f = M.fillGap(t, g.clip, M.mkClip("line", [g.a, g.b])); assert.equal(M.flat(f).gaps.length, 0); near(len(f), 1000, 2);
+});
+test("חיבור מסלולים בוחר כיוון עם הפער הקטן", () => {
+  const A = tr(line(51)), B = tr(line(51, 10, 0, 600).reverse()), o = M.joinOptions(A, B)[0]; assert.equal(o.id, "aB"); near(o.gap, 100); assert.equal(M.flat(M.join(A, B, o.id)).gaps.length, 1);
+});
+test("נקודת חובה מגינה על הטווח", () => {
+  const t = tr(line(101)), w = [{ lock: true, p: at(400, 5), name: "מעיין" }]; assert.equal(M.locksIn(t, w, 300, 500).length, 1); assert.equal(M.locksIn(t, w, 500, 800).length, 0);
+});
+test("ביטול וביצוע חוזר", () => { const h = new M.History({ v: 1 }); h.push({ v: 2 }, "א"); h.push({ v: 3 }, "ב"); assert.equal(h.undo(), "ב"); assert.equal(h.now.v, 2); h.redo(); assert.equal(h.now.v, 3); h.undo(); h.push({ v: 9 }, "ג"); assert.equal(h.redo(), null); });
+test("התחלה חדשה במסלול מעגלי", () => {
+  const P = Array.from({ length: 73 }, (_, i) => at(300 * Math.cos(i * Math.PI / 36), 300 * Math.sin(i * Math.PI / 36))), t = tr(P); assert.ok(M.isLoop(t)); const r = M.rotateStart(t, 500); near(len(r), len(t), 1); assert.equal(M.flat(r).gaps.length, 0); assert.ok(hav(M.flat(r).pts[0], P[0]) > 100);
+});
+test("ניקוי GPS: קפיצה ומנוחה מוסרות, השאר נשמר", () => {
+  const P = line(100); P[40] = at(400, 300, 140, P[40][3]); const rest = Array.from({ length: 30 }, (_, i) => at(700 + 8 * Math.cos(i * 2), 8 * Math.sin(i * 2), 170, P[70][3] + i)); P.splice(71, 0, ...rest);
+  const g = S.gpsIssues(P); assert.equal(g.spikes.length, 1); assert.equal(g.rests.length, 1); near(lineLen(S.cleanGps(P)), 990, 20);
+});
+test("הקלטה תקינה לא נפגעת מניקוי, גם בהלוך־חזור", () => { const P = [...line(60), ...line(60).reverse().map((p, i) => [p[0], p[1], p[2], 1.7e12 + (60 + i) * 8000])]; assert.equal(S.cleanGps(P).length, P.length); });
+test("חפיפה ומפגשים", () => {
+  const A = M.flat(tr(line(201))), B = M.flat(tr([...line(60, 10, 400).reverse().map(p => p), ...Array.from({ length: 80 }, (_, i) => at(0, 400 - i * 10))])); const m = S.meets(A, B); assert.ok(m.length >= 1); assert.ok(m[0].a < 40); near(S.overlap(A, M.flat(tr(line(101, 10, 8)))).share, .5, .03);
+});
+test("הלוך־חזור: זיהוי, וקיצור ליעד רציף", () => {
+  const t = tr([...line(101), ...line(101).reverse().slice(1)]), f = M.flat(t); assert.ok(S.selfOverlap(f) > .4); assert.equal(passes(at(500, 0), f.pts, f.cum, 20).length, 2);
+  const o = S.shorten(f, 1200).find(x => x.id === "loop"); near(o.len, 1200, 60); const n = M.removeRange(t, ...o.cuts[0]); assert.equal(M.flat(n).gaps.length, 0);
+});
+test("קיצור לא מוחק נקודת חובה", () => { const f = M.flat(tr(line(101))), o = S.shorten(f, 600, [900]); assert.ok(o.every(x => x.id !== "end")); assert.ok(o.some(x => x.id === "start")); });
+test("טיפוס מצטבר: רעש לא נספר", () => {
+  const P = Array.from({ length: 400 }, (_, i) => at(i * 10, 0)), c = cumLen(P); assert.ok(climb(P, P.map((_, i) => 200 + (i % 2 ? 1.5 : -1.5)), c).up < 5); near(climb(P, P.map((_, i) => i < 200 ? i : 400 - i), c).up, 200, 12);
+});
+test("שקיעה בירושלים ב־21 בדצמבר סביב 16:39", () => { const s = sunTimes(new Date(2026, 11, 21), 35.2, 31.78).set; const m = s.getUTCHours() * 60 + s.getUTCMinutes(); near(m, 14 * 60 + 39, 5); });
+test("זמן הליכה", () => { near(walkHours(8000, 0, 0), 2, .01); assert.ok(walkHours(8000, 600, 600) > 3); });

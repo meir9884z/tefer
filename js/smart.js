@@ -1,0 +1,116 @@
+// כלים חכמים: ניקוי GPS, חפיפות ומפגשים, קיצור לפי מרחק
+import { hav, nearestOn, lineLen } from "./geo.js";
+const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1] || 0; };
+
+export function gpsIssues(pts) {
+  const steps = []; for (let i = 1; i < pts.length; i++) steps.push(hav(pts[i - 1], pts[i]));
+  const lim = Math.max(25, med(steps.filter(s => s > 0)) * 4), drop = new Set(), spikes = [], rests = [], eles = [];
+  // קפיצות: עד 3 נקודות שזינקו הצידה וחזרו כמעט לאותו מקום
+  for (let i = 0; i < pts.length - 2; i++) {
+    for (let k = 1; k <= 3 && i + k + 1 < pts.length; k++) {
+      const a = pts[i], c = pts[i + k + 1]; let far = Infinity;
+      for (let m = 1; m <= k; m++) far = Math.min(far, hav(a, pts[i + m]), hav(c, pts[i + m]));
+      if (far < lim || hav(a, c) > far * .6) continue;
+      if (a[3] != null && pts[i + 1][3] != null) { const v = hav(a, pts[i + 1]) / Math.max(1, (pts[i + 1][3] - a[3]) / 1000); if (v < 3) continue; }
+      const idx = []; for (let m = 1; m <= k; m++) { idx.push(i + m); drop.add(i + m); }
+      spikes.push({ idx, p: pts[i + 1], off: far }); i += k; break;
+    }
+  }
+  // מנוחות: נקודות שמסתובבות סביב עצמן ומוסיפות מרחק שלא הלכנו
+  for (let i = 0; i < pts.length - 12;) {
+    let j = i, L = 0; while (j + 1 < pts.length && hav(pts[i], pts[j + 1]) < 20) { L += hav(pts[j], pts[j + 1]); j++; }
+    if (j - i >= 12 && L > 70) { rests.push({ i, j, p: pts[i], extra: L - hav(pts[i], pts[j]) }); for (let m = i + 1; m < j; m++) drop.add(m); i = j; } else i++;
+  }
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1][2], pts[i][2], pts[i + 1][2]];
+    if (a != null && b != null && c != null && Math.abs(b - a) > 25 && Math.abs(b - c) > 25 && (b - a) * (b - c) > 0) eles.push(i);
+  }
+  return { spikes, rests, eles, drop };
+}
+export function cleanGps(pts, use = { spikes: true, rests: true, eles: true }) {
+  const g = gpsIssues(pts), drop = new Set();
+  if (use.spikes) g.spikes.forEach(s => s.idx.forEach(i => drop.add(i)));
+  if (use.rests) g.rests.forEach(r => { for (let m = r.i + 1; m < r.j; m++) drop.add(m); });
+  const fix = use.eles ? new Set(g.eles) : new Set();
+  return pts.map((p, i) => fix.has(i) ? [p[0], p[1], (pts[i - 1][2] + pts[i + 1][2]) / 2, p[3], ...p.slice(4)] : p).filter((_, i) => !drop.has(i));
+}
+
+function sample(f, step) {                     // דגימה אחידה: [lon, lat, d]
+  const out = []; let next = 0;
+  for (let i = 0; i < f.pts.length - 1; i++) {
+    const L = f.cum[i + 1] - f.cum[i]; if (!L) continue;
+    while (next <= f.cum[i + 1]) { const t = (next - f.cum[i]) / L, a = f.pts[i], b = f.pts[i + 1]; out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, next]); next += step; }
+  }
+  return out;
+}
+function hash(S, cell) {
+  const g = new Map(), ky = 1 / (cell / 111320), kx = ky * Math.cos((S[0]?.[1] || 31) * Math.PI / 180), key = (x, y) => x * 1e6 + y;
+  S.forEach((p, i) => { const k = key(Math.floor(p[0] * kx), Math.floor(p[1] * ky)); (g.get(k) || g.set(k, []).get(k)).push(i); });
+  return p => { const x = Math.floor(p[0] * kx), y = Math.floor(p[1] * ky), o = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const v = g.get(key(x + a, y + b)); if (v) o.push(...v); } return o; };
+}
+const stepFor = f => Math.max(15, f.len / 4000);
+// איזה חלק מ־A עובר על B: אחוז, וטווחים
+export function overlap(A, B, tol = 25) {
+  const st = stepFor(A), S = sample(A, st), Q = sample(B, 15), near = hash(Q, tol * 1.6), r = []; let cur = null, hit = 0;
+  for (const p of S) {
+    if (near(p).some(i => hav(p, Q[i]) <= tol)) { hit++; if (cur && p[2] - cur[1] < 60) cur[1] = p[2]; else r.push(cur = [p[2], p[2]]); }
+  }
+  return { share: S.length ? hit / S.length : 0, ranges: r.filter(x => x[1] - x[0] > 60) };
+}
+export function selfOverlap(f, tol = 20) {
+  const st = stepFor(f), S = sample(f, st), near = hash(S, tol * 1.6); let hit = 0;
+  for (const p of S) if (near(p).some(i => S[i][2] < p[2] - 150 && hav(p, S[i]) <= tol)) hit++;
+  return S.length ? hit / S.length : 0;
+}
+// מקומות שבהם אפשר לעבור ממסלול למסלול: תחילת וסוף כל רצף קרבה
+export function meets(A, B, tol = 30) {
+  const S = sample(A, Math.max(10, A.len / 5000)), Q = sample(B, 10), near = hash(Q, tol * 1.5), out = []; let run = null;
+  const flush = () => { if (!run) return; out.push(run.best); if (run.end[2] - run.start[2] > 300) { out.push(mk(run.start), mk(run.end)); } run = null; };
+  const mk = p => { const q = nearestOn(p, B.pts, B.cum); return { p: [p[0], p[1]], a: p[2], b: q.d, dist: q.dist }; };
+  for (const p of S) {
+    let m = Infinity; for (const i of near(p)) m = Math.min(m, hav(p, Q[i]));
+    if (m <= tol) { if (!run) run = { start: p, end: p, m: Infinity }; run.end = p; if (m < run.m) { run.m = m; run.bp = p; } }
+    else if (run && p[2] - run.end[2] > 60) { run.best = mk(run.bp); flush(); }
+  }
+  if (run) { run.best = mk(run.bp); flush(); }
+  return out.sort((x, y) => x.a - y.a).filter((m, i, l) => !i || m.a - l[i - 1].a > 80).slice(0, 12);
+}
+// לולאות ושלוחות: זוגות מרחקים שבהם המסלול חוזר כמעט לאותה נקודה
+export function selfMeets(f, tol = 25, min = 250) {
+  const S = sample(f, stepFor(f)), near = hash(S, tol * 1.6), out = [];
+  for (const p of S) for (const i of near(p)) { const q = S[i], L = q[2] - p[2]; if (L > min) { const g = hav(p, q); if (g <= tol) out.push({ a: p[2], b: q[2], len: L, gap: g }); } }
+  return out;
+}
+// דרכים לקצר למרחק יעד. locks = מרחקים של נקודות חובה. כל אפשרות = טווחים למחיקה
+export function shorten(f, target, locks = []) {
+  const L = f.len, save = L - target, out = [], free = (a, b) => !locks.some(d => d > a + 1 && d < b - 1);
+  if (save <= 30) return out;
+  const add = (id, title, cuts, note) => { const len = L - cuts.reduce((s, c) => s + c[1] - c[0], 0); if (cuts.every(c => free(...c)) && len > 50) out.push({ id, title, cuts, len, note }); };
+  add("end", "סיום מוקדם", [[target, L]], "חותכים מהסוף");
+  add("start", "התחלה מאוחרת", [[0, save]], "חותכים מההתחלה");
+  add("both", "שמירה על האמצע", [[0, save / 2], [L - save / 2, L]], "חותכים משני הצדדים");
+  const M = selfMeets(f).filter(m => m.len < L * .97 && free(m.a, m.b));
+  if (M.length) {
+    const best = M.reduce((x, m) => Math.abs(m.len - save) < Math.abs(x.len - save) ? m : x);
+    if (Math.abs(best.len - save) < Math.max(400, L * .12)) add("loop", "ויתור על לולאה או שלוחה", [[best.a, best.b]], "המסלול נשאר רציף");
+    const outer = []; for (const m of M.slice().sort((x, y) => y.len - x.len)) if (m.len <= save * 1.1 && outer.length < 10 && outer.every(o => m.b <= o.a || m.a >= o.b)) outer.push(m);
+    let top = null;
+    for (let mask = 1; mask < 1 << outer.length; mask++) { let s = 0, n = 0; for (let i = 0; i < outer.length; i++) if (mask >> i & 1) { s += outer[i].len; n++; } if (n > 1 && (!top || Math.abs(s - save) < Math.abs(top.s - save))) top = { s, mask }; }
+    if (top && Math.abs(top.s - save) < Math.max(400, L * .12)) add("loops", "ויתור על כמה שלוחות", outer.filter((_, i) => top.mask >> i & 1).sort((a, b) => a.a - b.a).map(m => [m.a, m.b]), "המסלול נשאר רציף");
+  }
+  return out;
+}
+// זוגות נקודות שקיצור דרך ביניהן יביא למרחק היעד. המרחק בשביל עצמו נבדק אחר כך מול שירות הניתוב
+export function shortcutPairs(f, target, locks = [], max = 5) {
+  const L = f.len, S = sample(f, L / 70), c = [];
+  for (let i = 0; i < S.length; i++) for (let j = i + 4; j < S.length; j++) {
+    const a = S[i][2], b = S[j][2]; if (locks.some(d => d > a && d < b) || b - a > L * .85) continue;
+    const g = hav(S[i], S[j]), est = L - (b - a) + g * 1.35, err = Math.abs(est - target);
+    if (g > 60 && g < (b - a) * .55 && err < L * .1) c.push({ a, b, pa: S[i], pb: S[j], gap: g, s: g * .6 + err });
+  }
+  c.sort((x, y) => x.s - y.s); const out = [];
+  for (const x of c) { if (out.every(o => Math.abs(o.a - x.a) + Math.abs(o.b - x.b) > L * .08)) out.push(x); if (out.length >= max) break; }
+  return out;
+}
+export const deviation = (pts, ref, cum) => { let m = 0, s = 0; for (const p of pts) { const d = nearestOn(p, ref, cum).dist; m = Math.max(m, d); s += d; } return { max: m, avg: s / pts.length }; };
+export { lineLen };

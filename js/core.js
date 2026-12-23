@@ -1,0 +1,209 @@
+// ליבת הממשק: מצב, ציור על המפה, ציר העריכה וכלי הבסיס
+import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
+import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData } from "./mapbase.js";
+export const $ = id => document.getElementById(id);
+export const S = { h: null, sel: null, head: 0, pick: null, cands: null, mode: "edit", board: null, pace: +(localStorage.getItem("tf_pace") || 1), map: null, ready: false, showOrig: false, hideEdit: false };
+export const P = () => S.h.now, T = () => P().tracks.find(t => t.id === P().active) || null;
+export const modes = { edit: {} };
+export const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+export const n = s => `<span class="n">${s}</span>`;
+export const km = m => m < 1000 ? `${n(Math.round(m))} מ׳` : `${n((m / 1000).toFixed(m < 1e5 ? (m < 1e4 ? 2 : 1) : 0))} ק״מ`;
+export const hm = h => { const m = Math.round(h * 12) * 5; return n(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`); };
+export const mt = v => n(Math.round(v)) + " מ׳";
+export const fc = f => ({ type: "FeatureCollection", features: f });
+export const ls = (coords, props = {}) => ({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: coords.map(p => [p[0], p[1]]) } });
+export const ptf = (p, props = {}) => ({ type: "Feature", properties: props, geometry: { type: "Point", coordinates: [p[0], p[1]] } });
+export const setSrc = (id, data) => S.map?.getSource(id)?.setData(data);
+const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- גבהים: מה שהוקלט נשאר, מה שחסר מושלם ממודל הגובה לתצוגה ----------
+const EL = new Map(), ek = p => p[0].toFixed(5) + "," + p[1].toFixed(5), elCache = new WeakMap(), asked = new WeakSet();
+export function eles(f) {
+  let e = elCache.get(f); if (e) return e;
+  let miss = 0; e = f.pts.map(p => { if (p[2] != null) return p[2]; const v = EL.get(ek(p)); if (v == null) miss++; return v ?? null; }); elCache.set(f, e);
+  if (miss && !asked.has(f)) { asked.add(f); fillEle(f.pts).then(ok => { if (ok) { elCache.delete(f); if (T() && M.flat(T()) === f) render(); } }); }
+  return e;
+}
+export async function fillEle(pts) { const q = pts.filter(p => p[2] == null && !EL.has(ek(p))); if (!q.length) return true; try { const v = await elevations(q); let ok = false; q.forEach((p, i) => { if (v[i] != null) { EL.set(ek(p), Math.round(v[i] * 10) / 10); ok = true; } }); return ok; } catch { return false; } }
+export const eleOf = p => p[2] ?? EL.get(ek(p)) ?? null;
+export function stats(f, a = 0, b = f.len) {   // סטטיסטיקה לטווח; פער לא נספר כמרחק ולא כטיפוס
+  const e = eles(f), r = { dist: Math.max(0, b - a), up: 0, down: 0, min: null, max: null }; let i = G.lowerIdx(f.cum, a); if (f.cum[i] < a) i++; const j = b >= f.len ? f.pts.length - 1 : G.lowerIdx(f.cum, b), cuts = [...f.gaps.map(g => g.i), Infinity];
+  for (const c of cuts) { if (c < i) continue; const z = Math.min(c, j); if (z > i) { const s = G.climb(f.pts, e, f.cum, i, z); r.up += s.up; r.down += s.down; if (s.min != null) { r.min = Math.min(r.min ?? Infinity, s.min); r.max = Math.max(r.max ?? -Infinity, s.max); } } i = z + 1; if (i > j) break; }
+  r.h = G.walkHours(r.dist, r.up, r.down, S.pace); r.ele = e.some(v => v != null); return r;
+}
+export function sub(f, a, b) {                 // הגאומטריה של טווח, מחולקת בפערים
+  const out = []; let cur = [G.pointAt(f.pts, f.cum, a)]; const br = new Set(f.gaps.map(g => g.i));
+  for (let i = G.lowerIdx(f.cum, a); i < f.pts.length && f.cum[i] <= b; i++) { if (f.cum[i] >= a) cur.push(f.pts[i]); if (br.has(i) && f.cum[i] >= a) { if (cur.length > 1) out.push(cur); cur = []; } }
+  if (b < f.len) cur.push(G.pointAt(f.pts, f.cum, b)); if (cur.length > 1) out.push(cur); return out;
+}
+export const selR = () => { const L = T() ? M.flat(T()).len : 0; return S.sel ? [S.sel.a, S.sel.b] : [0, L]; };
+export const partial = () => !!S.sel;
+
+// ---------- הודעות ----------
+let ht = 0;
+export function toast(msg, { act, fn, err, ms = 5000 } = {}) {
+  const h = $("hint"); clearTimeout(ht); h.innerHTML = `<span>${msg}</span>${act ? `<button type="button">${act}</button>` : ""}`; h.classList.toggle("err", !!err); h.classList.add("show");
+  if (act) h.querySelector("button").onclick = () => { h.classList.remove("show"); fn(); }; ht = setTimeout(() => h.classList.remove("show"), err ? 7000 : ms);
+}
+export const hideToast = () => { clearTimeout(ht); $("hint").classList.remove("show"); };
+
+// ---------- שינוי מצב ----------
+let st = 0, edits = 0;
+export function save(now) { clearTimeout(st); const go = () => { const { past, next } = S.h; return DB.saveProject(P(), { past: past.slice(-20), next: next.slice(-10) }).then(() => localStorage.setItem("tf_last", P().id)).catch(() => { if (!save.told) { save.told = true; toast("השמירה האוטומטית לא עובדת בדפדפן הזה (אולי גלישה פרטית). הורידו את הקובץ לפני שסוגרים", { err: true }); } }); }; if (now) return go(); st = setTimeout(go, 500); }
+export function commit(p, label, { msg, ghost, sel = null, head } = {}) {
+  S.h.push(p, label); S.sel = sel; S.pick = S.cands = null; const t = T(); S.head = Math.min(head ?? S.head, t ? M.flat(t).len : 0);
+  if (ghost) ghostLine(ghost); if (++edits % 12 === 0) DB.addVersion(p, "גיבוי אוטומטי").catch(() => {});
+  save(); render(true); if (msg) toast(msg, { act: "ביטול", fn: undo });
+}
+export const withTrack = (t, p = P()) => t.clips.length ? { ...p, tracks: p.tracks.map(x => x.id === t.id ? t : x) } : dropTrack(t.id, p);
+export const dropTrack = (id, p = P()) => { const tracks = p.tracks.filter(t => t.id !== id); return { ...p, tracks, active: p.active === id ? tracks.find(t => !t.hidden)?.id || tracks[0]?.id || null : p.active }; };
+export const freeColor = p => M.COLORS.find(c => !p.tracks.some(t => t.color === c)) || M.COLORS[p.tracks.length % M.COLORS.length];
+export function addTrack(name, clips, p = P(), extra = {}) { const t = M.mkTrack(name, clips, freeColor(p), extra); return { p: { ...p, tracks: [...p.tracks, t], active: t.id }, t }; }
+export const quiet = p => { S.h.now = p; save(); };       // שינוי שלא נכנס לביטול (בחירת מסלול פעיל, הסתרה)
+export function undo() { const l = S.h.undo(); if (!l) return; after("בוטל: " + l); } export function redo() { const l = S.h.redo(); if (!l) return; after("בוצע שוב: " + l); }
+function after(m) { if (S.mode !== "edit") setMode("edit"); S.sel = S.pick = null; const t = T(); S.head = Math.min(S.head, t ? M.flat(t).len : 0); save(); render(true); toast(m, { ms: 2200 }); }
+export function activate(id) { if (P().active === id) return; quiet({ ...P(), active: id }); S.sel = S.pick = null; S.head = 0; render(); }
+
+// ---------- מצבים (חלוניות) ----------
+export function setMode(name, data) {
+  modes[S.mode]?.leave?.(); clearOverlays(); if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; modes[name].enter?.(data); render();
+}
+export const closeMode = () => setMode("edit");
+export const head = (title, sub = "", { ok, okDis, back = true } = {}) => `${back ? `<button class="rb" data-act="close" aria-label="סגירה">${ic("x")}</button>` : ""}<div class="ttl">${title}${sub ? `<small>${sub}</small>` : ""}</div>${ok ? `<button class="pillb" data-act="ok" ${okDis ? "disabled" : ""}>${ic("check")}${ok}</button>` : ""}`;
+export function clearOverlays() { for (const s of ["alts", "draft", "ghost", "spots"]) setSrc(s, fc([])); overlay.forEach(m => m.remove()); overlay.length = 0; S.showOrig = S.hideEdit = false; }
+export const overlay = [];
+export function mark(ll, el, opt = {}) { const m = new maplibregl.Marker({ element: el, ...opt }).setLngLat([ll[0], ll[1]]).addTo(S.map); overlay.push(m); return m; }
+
+// ---------- מפה ----------
+export function initMap(map) {
+  S.map = map; const J = { "line-cap": "round", "line-join": "round" }, w = (a, b) => ["interpolate", ["linear"], ["zoom"], 9, a, 15, b];
+  for (const s of ["trk", "gaps", "sel", "orig", "alts", "draft", "ghost", "spots", "ends", "head"]) map.addSource(s, { type: "geojson", data: fc([]) });
+  const add = (id, source, paint, extra = {}) => map.addLayer({ id, type: "line", source, layout: J, paint, ...extra });
+  const act = ["get", "act"], op = ["get", "op"];
+  add("orig-l", "orig", { "line-color": "#111827", "line-width": w(2, 3.5), "line-opacity": .75, "line-dasharray": [1, 1.8] });
+  add("trk-c", "trk", { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 5, 4], 15, ["case", act, 10, 7]], "line-opacity": ["*", op, .92] });
+  add("sel-c", "sel", { "line-color": "#ffb800", "line-width": w(8, 15) }); add("sel-w", "sel", { "line-color": "#fff", "line-width": w(4.4, 8.6) });
+  const tl = { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 3, 2.2], 15, ["case", act, 6, 4]], "line-opacity": op };
+  add("trk-l", "trk", tl, { filter: ["!=", ["get", "k"], "terrain"] }); add("trk-d", "trk", { ...tl, "line-dasharray": [1.4, 1.7] }, { filter: ["==", ["get", "k"], "terrain"] });
+  add("sel-l", "sel", { "line-color": ["get", "c"], "line-width": w(3, 6) });
+  add("gap-l", "gaps", { "line-color": "#b3195a", "line-width": 2, "line-dasharray": [1, 2.2], "line-opacity": .8 });
+  add("ghost-l", "ghost", { "line-color": ["coalesce", ["get", "c"], "#111827"], "line-width": w(3, 6), "line-opacity": .5, "line-opacity-transition": { duration: 600 } });
+  add("alts-c", "alts", { "line-color": "#fff", "line-width": ["case", ["get", "on"], 10, 6] }); add("alts-l", "alts", { "line-color": ["get", "c"], "line-width": ["case", ["get", "on"], 5.5, 3], "line-opacity": ["case", ["get", "on"], 1, .6] }, { filter: ["!", ["get", "dash"]] }); add("alts-d", "alts", { "line-color": ["get", "c"], "line-width": ["case", ["get", "on"], 5.5, 3], "line-opacity": ["case", ["get", "on"], 1, .6], "line-dasharray": [1.4, 1.7] }, { filter: ["get", "dash"] });
+  add("draft-c", "draft", { "line-color": "#fff", "line-width": 9 }); add("draft-l", "draft", { "line-color": ["get", "c"], "line-width": 5 });
+  const cv = document.createElement("canvas"); cv.width = cv.height = 28; const g = cv.getContext("2d"); g.lineWidth = 5; g.lineCap = g.lineJoin = "round"; g.strokeStyle = "#fff"; g.beginPath(); g.moveTo(10, 7); g.lineTo(18, 14); g.lineTo(10, 21); g.stroke(); map.addImage("arrow", g.getImageData(0, 0, 28, 28), { pixelRatio: 2.6 });
+  map.addLayer({ id: "trk-a", type: "symbol", source: "trk", filter: act, minzoom: 11, layout: { "symbol-placement": "line", "symbol-spacing": 70, "icon-image": "arrow", "icon-allow-overlap": true, "icon-ignore-placement": true }, paint: { "icon-opacity": op } });
+  map.addLayer({ id: "spots", type: "circle", source: "spots", paint: { "circle-radius": 8, "circle-color": ["coalesce", ["get", "c"], "#dc2626"], "circle-opacity": .85, "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
+  map.addLayer({ id: "ends", type: "circle", source: "ends", paint: { "circle-radius": 6.5, "circle-color": ["get", "c"], "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
+  map.addLayer({ id: "head", type: "circle", source: "head", paint: { "circle-radius": 7.5, "circle-color": "#111827", "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
+  S.ready = true;
+}
+function ghostLine(lines) { if (reduce()) return; setSrc("ghost", fc(lines.map(l => ls(l)))); S.map.setPaintProperty("ghost-l", "line-opacity", .55); setTimeout(() => { if (S.mode === "edit") S.map.setPaintProperty("ghost-l", "line-opacity", 0); }, 60); setTimeout(() => { if (S.mode === "edit") { setSrc("ghost", fc([])); } S.map.setPaintProperty("ghost-l", "line-opacity", .5); }, 750); }
+const pool = { a: null, b: null }, wpM = [], gapM = [];
+export function renderMap() {
+  if (!S.ready) return; const p = P(), t = T(), feats = [], ends = [];
+  for (const x of p.tracks) { if (x.hidden || S.hideEdit) continue; const a = x === t; for (const c of x.clips) feats.push(ls(c.pts, { c: x.color, act: a, k: c.kind, id: x.id, op: a ? (partial() ? .42 : 1) : .85 })); }
+  feats.sort((x, y) => x.properties.act - y.properties.act); setSrc("trk", fc(feats));
+  const f = t && !t.hidden && !S.hideEdit ? M.flat(t) : null;
+  if (f) { ends.push(ptf(f.pts[f.pts.length - 1], { c: "#991b1b" }), ptf(f.pts[0], { c: "#15803d" })); }
+  setSrc("ends", fc(ends)); setSrc("gaps", fc(f ? f.gaps.map(g => ls([g.a, g.b])) : []));
+  setSrc("orig", fc(S.showOrig && t ? origLines(t).map(l => ls(l)) : []));
+  gapM.forEach(m => m.remove()); gapM.length = 0;
+  if (f && S.mode === "edit") for (const g of f.gaps.slice(0, 8)) { const b = document.createElement("button"); b.className = "gapb"; b.innerHTML = ic("join") + "חיבור"; b.setAttribute("aria-label", `חיבור פער של ${Math.round(g.len)} מטר`); b.onclick = e => { e.stopPropagation(); modes.connect.gap(g); }; gapM.push(new maplibregl.Marker({ element: b }).setLngLat([(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2]).addTo(S.map)); }
+  wpM.forEach(m => m.remove()); wpM.length = 0;
+  for (const w of p.waypoints) { const b = document.createElement("button"); b.className = "wpm" + (w.lock ? " lock" : ""); b.title = w.name; b.setAttribute("aria-label", w.name + (w.lock ? ", נקודת חובה" : "")); b.onclick = e => { e.stopPropagation(); setMode("wp", { w }); }; wpM.push(new maplibregl.Marker({ element: b, anchor: "bottom" }).setLngLat(w.p).addTo(S.map)); }
+  drawSel(); drawHead();
+}
+export const origLines = t => { const ids = new Set(t.srcs || []); return Object.entries(P().sources).filter(([id]) => ids.has(id)).flatMap(([, s]) => s.segs); };
+function drawSel() {
+  const t = T(), f = t && !t.hidden ? M.flat(t) : null, on = f && partial() && S.mode === "edit";
+  setSrc("sel", fc(on ? sub(f, S.sel.a, S.sel.b).map(l => ls(l, { c: t.color })) : []));
+  const show = { a: on ? S.sel.a : f && S.pick != null && S.mode === "edit" ? S.pick : null, b: on ? S.sel.b : null };
+  for (const k of ["a", "b"]) {
+    if (show[k] == null) { pool[k]?.remove(); pool[k] = null; continue; } const q = G.pointAt(f.pts, f.cum, show[k]);
+    if (!pool[k]) { const el = document.createElement("div"); el.className = "hd"; el.dataset.t = k === "a" ? "א" : "ב"; el.setAttribute("aria-label", k === "a" ? "תחילת הבחירה" : "סוף הבחירה"); const m = pool[k] = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([q[0], q[1]]).addTo(S.map); el.addEventListener("click", e => e.stopPropagation());
+      m.on("drag", () => dragHandle(k, m)); m.on("dragend", () => { S.dragM = null; render(); }); }
+    else if (S.dragM !== k) pool[k].setLngLat([q[0], q[1]]);
+  }
+}
+function dragHandle(k, m) {                    // הידית נשארת על המסלול, וממשיכה באותו מעבר גם כשהמסלול חוצה את עצמו
+  S.dragM = k; const f = M.flat(T()), ll = m.getLngLat(), cur = S.sel ? S.sel[k] : S.pick, win = Math.max(300, f.len * .06), p = [ll.lng, ll.lat];
+  let q = G.nearestOn(p, f.pts, f.cum, cur - win, cur + win); const all = G.nearestOn(p, f.pts, f.cum); if (q.dist > all.dist * 3 + 60) q = all;
+  if (S.sel) { let { a, b } = S.sel; if (k === "a") a = Math.min(q.d, b - 5); else b = Math.max(q.d, a + 5); S.sel = { a: Math.max(0, a), b: Math.min(f.len, b) }; S.head = S.sel[k]; } else S.pick = S.head = q.d;
+  const c = G.pointAt(f.pts, f.cum, S.sel ? S.sel[k] : S.pick); m.setLngLat([c[0], c[1]]); drawSel(); drawHead(); tl.a = S.sel?.a ?? 0; tl.b = S.sel?.b ?? f.len; tl.head = S.head; tl.draw(); liveStats();
+}
+function drawHead() { const t = T(); if (!t || t.hidden || S.mode !== "edit") return setSrc("head", fc([])); const f = M.flat(t); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, S.head))])); }
+export function pad() { const h = $("panel").offsetHeight; return { top: Math.min(120, innerHeight * .16), bottom: Math.min(h + 40, innerHeight * .62), left: 44, right: 60 }; }
+export function fit(lines, max = 16) { const pts = lines.flat(); if (!pts.length) return; const b = G.bbox(pts, 60); S.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad(), maxZoom: max, duration: reduce() ? 0 : 700 }); }
+
+// ---------- ציר ----------
+export const tl = new Timeline($("tl"), {
+  head(d) { S.head = d; drawHead(); liveStats(true); if (S.map) { const t = T(), f = M.flat(t), p = G.pointAt(f.pts, f.cum, d), q = S.map.project([p[0], p[1]]), b = innerHeight - $("panel").offsetHeight; if (q.x < 20 || q.x > innerWidth - 20 || q.y < 110 || q.y > b - 20) S.map.easeTo({ center: [p[0], p[1]], duration: 250, padding: pad() }); } },
+  sel(a, b, k, live) { const L = M.flat(T()).len, was = partial(); S.sel = a <= 1 && b >= L - 1 ? null : { a, b }; S.head = k === "a" ? a : b; S.pick = null; drawSel(); drawHead(); liveStats(); if (!live || was !== partial()) { if (!live) render(); else { renderTools(); renderMap(); } } },
+  gap: g => modes.connect.gap(g), fine: s => { const e = $("fine"); e.classList.toggle("on", s > 1); if (s > 1) e.textContent = `תנועה עדינה · פי ${s}`; },
+});
+
+// ---------- חלונית ----------
+function liveStats(headOnly) {
+  const t = T(); if (!t || S.mode !== "edit") return; const f = M.flat(t), [a, b] = selR(), e = eles(f), hEl = e[G.lowerIdx(f.cum, S.head)];
+  $("tl-h").innerHTML = `${km(S.head)}${hEl != null ? ` · גובה ${n(Math.round(hEl))}` : ""}`; if (headOnly) return;
+  const s = stats(f, a, b), el = $("ph").querySelector(".st"); if (!el) return; el.classList.toggle("sel", partial());
+  el.innerHTML = `<b>${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${s.ele ? `<span>${n("↑" + Math.round(s.up))}</span><span>${n("↓" + Math.round(s.down))}</span>` : ""}<span>כ־${hm(s.h)} שע׳</span></span>`;
+}
+const tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
+let toolKey = "";
+function renderTools() {
+  const t = T(), f = M.flat(t), [a, b] = selR(), k = JSON.stringify([partial(), S.pick != null, t.id, !!S.board, M.canRestore(t, a, b), M.isLoop(t), t.clips.length > 1, P().tracks.length > 1]); if (k === toolKey && $("pb").querySelector(".tools")) return; toolKey = k;
+  const paste = S.board ? tb("paste", "paste", "הדבקה") : "", rest = M.canRestore(t, a, b) ? tb("restore", "restore", "להקלטה המקורית") : "";
+  $("pb").innerHTML = `<div class="tools" role="toolbar">${partial()
+    ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + tb("clean", "clean", "ניקוי GPS") + paste + tb("unsel", "x", "ביטול בחירה")
+    : tb("split", "split", "פיצול") + tb("draw", "pen", "שרטוט") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("shorten", "ruler", "קיצור למרחק") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + tb("clean", "clean", "ניקוי GPS") + tb("exit", "exit", "יציאה לשביל") + rest + paste + tb("compare", "cmp", "השוואה למקור") + tb("details", "info", "פרטים")}</div>`;
+}
+export function render(animate) {
+  const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
+  if (S.mode === "edit") {
+    if (!t) { toolKey = ""; $("ph").innerHTML = `<div class="ttl">מתחילים מקובץ מסלול<small>GPX, KML, KMZ, TCX, FIT או GeoJSON</small></div>${S.h.past.length ? `<button class="rb" data-act="undo" aria-label="ביטול">${ic("undo")}</button>` : ""}`; $("pb").innerHTML = `<div class="body"><button class="primary" data-act="open">${ic("file")}פתיחת קובץ</button><div class="btns"><button class="btn" data-act="drawnew">${ic("pen")}שרטוט חדש</button><button class="btn" data-act="demo">${ic("path")}מסלול לדוגמה</button></div><p class="note">הגיע בוואטסאפ? שמרו אותו בקבצים או בהורדות, ואז בחרו אותו כאן. הקובץ נשאר במכשיר שלכם.</p></div>`; }
+    else {
+      const f = M.flat(t), last = S.h.past[S.h.past.length - 1]?.label, nx = S.h.next[S.h.next.length - 1]?.label;
+      $("ph").innerHTML = `<div class="st" role="button" tabindex="0" data-act="details" title="פרטי המסלול" aria-label="פרטי המסלול"></div><button class="rb" data-act="undo" ${last ? `title="ביטול: ${esc(last)}"` : "disabled"} aria-label="ביטול">${ic("undo")}</button><button class="rb" data-act="redo" ${nx ? "" : "disabled"} aria-label="ביצוע חוזר">${ic("redo")}</button><button class="pillb" data-act="export">${ic("share")}שיתוף</button>`;
+      renderTools(); $("tl-a").textContent = "התחלה"; $("tl-b").innerHTML = km(f.len);
+      tl.set(f, eles(f), t.color, { a: S.sel?.a ?? 0, b: S.sel?.b ?? f.len, head: S.head, marks: M.lockPos(t, P().waypoints), clips: t.clips.slice(1).map((_, i) => f.cum[f.start[i + 1]]), animate }); liveStats();
+    }
+  } else { toolKey = ""; const sc = $("pb").querySelector(".body")?.scrollTop, cs = $("pb").querySelector(".cards")?.scrollLeft, h = m.html(); $("ph").innerHTML = h.head; $("pb").innerHTML = `<div class="body" ${S.same === S.mode ? 'style="animation:none"' : ""}>${h.body}</div>`; const B = $("pb").firstChild; if (S.same === S.mode) { B.scrollTop = sc || 0; const c = B.querySelector(".cards"); if (c && cs) c.scrollLeft = cs; }
+    const c0 = B.querySelector(".cards"), on = c0?.querySelector('[aria-pressed="true"]'); if (on) { const r = on.getBoundingClientRect(), q = c0.getBoundingClientRect(), dx = r.left < q.left + 16 ? r.left - q.left - 16 : r.right > q.right - 16 ? r.right - q.right + 16 : 0; if (dx) c0.scrollBy({ left: dx, behavior: S.same === S.mode ? "smooth" : "auto" }); } m.bind?.(B); }
+  S.same = S.mode; renderMap(); m?.draw?.();
+}
+function renderChips() {
+  const p = P(); $("tracks").innerHTML = p.tracks.map(t => `<button class="chipt glass ${t.hidden ? "off" : ""}" style="--c:${t.color}" data-track="${t.id}" aria-pressed="${t.id === p.active}"><i></i><span>${esc(t.name)}</span>${t.id === p.active ? ic("more") : ""}</button>`).join("") + (p.tracks.length ? `<button class="chipt glass" data-track="+" aria-label="הוספת מסלול">${ic("plus")}הוספה</button>` : "");
+  if (p.active !== S.chip) { const first = S.chip === undefined; S.chip = p.active; $("tracks").querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "center", block: "nearest", behavior: first || reduce() ? "auto" : "smooth" }); }
+}
+new ResizeObserver(() => { const h = $("panel").offsetHeight; document.documentElement.style.setProperty("--panel-h", h + "px"); document.body.classList.toggle("tall", h > innerHeight * .5); S.refit?.(); }).observe($("panel"));
+
+// ---------- הקשה על המפה במצב עריכה ----------
+export function editTap(ll, pt) {
+  const p = [ll.lng, ll.lat], mpp = 78271.5 * Math.cos(ll.lat * Math.PI / 180) / 2 ** S.map.getZoom(), tol = mpp * 22; let hit = null;
+  for (const t of P().tracks) { if (t.hidden) continue; const f = M.flat(t), q = G.nearestOn(p, f.pts, f.cum), d = q.dist - (t.id === P().active ? tol * .4 : 0); if (q.dist <= tol && (!hit || d < hit.d)) hit = { t, f, d }; }
+  if (!hit) {
+    const poi = S.map.queryRenderedFeatures([[pt.x - 10, pt.y - 10], [pt.x + 10, pt.y + 10]], { layers: ["pois"].filter(l => S.map.getLayer(l)) })[0];
+    if (poi?.properties.name) return poiPop(poi.geometry.coordinates, poi.properties.name);
+    if (S.sel || S.pick != null) { S.sel = S.pick = S.cands = null; hideToast(); render(); } return;
+  }
+  if (hit.t.id !== P().active) { activate(hit.t.id); return toast(`עורכים עכשיו את ${esc(hit.t.name)}`, { ms: 2500 }); }
+  const c = G.passes(p, hit.f.pts, hit.f.cum, tol).map(x => x.d);
+  if (S.pick == null) { S.sel = null; S.pick = S.head = c[0]; S.cands = c; render(); toast("עכשיו הקישו על נקודת הסיום של הקטע", c.length > 1 ? { act: "המעבר השני", fn: () => { const i = (S.cands.indexOf(S.pick) + 1) % S.cands.length; S.pick = S.head = S.cands[i]; render(); } } : {}); }
+  else {
+    const a0 = S.pick, o = c.slice().sort((x, y) => Math.abs(x - a0) - Math.abs(y - a0)).filter(d => Math.abs(d - a0) > 10); if (!o.length) return; let i = 0;
+    const put = () => { S.sel = { a: Math.min(a0, o[i]), b: Math.max(a0, o[i]) }; S.pick = null; S.head = o[i]; render(); }; put();
+    if (o.length > 1) toast("המסלול עובר כאן יותר מפעם אחת", { act: "המעבר השני", fn: () => { i = (i + 1) % o.length; put(); }, ms: 8000 }); else hideToast();
+  }
+}
+export function poiPop(c, name) { const d = document.createElement("div"); d.innerHTML = `<b>${esc(name)}</b><button class="btn">${ic("lock")}לסמן כנקודת חובה</button>`; const pop = new maplibregl.Popup({ closeButton: false, offset: 12 }).setLngLat(c).setDOMContent(d).addTo(S.map); d.querySelector("button").onclick = () => { pop.remove(); addWp([c[0], c[1]], name, true); }; }
+export function addWp(p, name = "נקודה", lock = false) { const w = { id: M.uid(), p: [p[0], p[1], null], name, desc: "", lock }; commit({ ...P(), waypoints: [...P().waypoints, w] }, "הוספת נקודה", { sel: S.sel }); setMode("wp", { w }); }
+
+// ---------- שטחי אש ושמורות לאורך קו ----------
+export async function zonesOn(lines) {
+  const z = await loadData("zones").catch(() => null); if (!z) return null; const out = { mil: new Map(), nr: new Map() };
+  for (const l of lines) { const cum = G.cumLen(l), L = cum[cum.length - 1], st = Math.max(40, L / 400), S0 = []; for (let d = 0; d <= L; d += st) S0.push(G.pointAt(l, cum, d)); const b = G.bbox(l);
+    for (const f of z.features) { const bb = f.bb ||= G.bbox((f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates).flatMap(q => q[0])); if (bb[0] > b[2] || bb[2] < b[0] || bb[1] > b[3] || bb[3] < b[1]) continue; const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates; let k = 0; for (const p of S0) if (polys.some(q => G.inPoly(p, q))) k++; if (k) { const m = f.properties.k === "mil" ? out.mil : out.nr, nm = f.properties.name || (f.properties.k === "mil" ? "שטח אש" : "שמורת טבע"); m.set(nm, (m.get(nm) || 0) + k * st); } } }
+  return out;
+}
+export { M, G, ic, DB };

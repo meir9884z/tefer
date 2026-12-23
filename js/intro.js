@@ -1,0 +1,33 @@
+// חלון הפתיחה: הדגמה חיה שאפשר לגעת בה. הידיות בציר חותכות את הקו שעל המפה, בדיוק כמו באפליקציה
+import { S, $ } from "./core.js"; import { ic } from "./icons.js";
+const A = "M34 214C62 196 60 168 88 158S128 176 150 152 158 106 190 98 222 116 240 96", B = "M292 74C318 60 326 88 350 78S372 40 392 34", ST = "M240 96C252 80 262 104 274 92S284 78 292 74";
+const H = [8, 14, 24, 22, 34, 46, 40, 52, 62, 56, 44, 50, 38, 28, 33, 24, 16, 20, 12];
+export function intro({ open, demo }) {
+  const el = $("intro"), reduce = matchMedia("(prefers-reduced-motion: reduce)").matches; el.hidden = false; el.classList.remove("bye");
+  const x0 = 46, x1 = 374, hx = i => x0 + (x1 - x0) * i / (H.length - 1), prof = H.map((h, i) => `${hx(i)},${318 - h * .9}`).join(" ");
+  const hills = [[110, 120, 64], [292, 170, 78], [214, 40, 44]].map(([cx, cy, r]) => [1, .76, .54, .33].map(k => `<ellipse cx="${cx}" cy="${cy}" rx="${r * k * 1.25}" ry="${r * k * .8}" transform="rotate(-18 ${cx} ${cy})"/>`).join("")).join("");
+  el.innerHTML = `<div class="in in-h"><img src="img/icon-192.png" alt=""><b>תפר</b><button id="in-x">דילוג</button></div>
+  <div class="in"><div class="stage"><svg viewBox="0 0 420 340" role="img" aria-label="הדגמה: חיתוך וחיבור של מסלול">
+    <g fill="none" stroke="#cbb58c" stroke-width="1.1" opacity=".75">${hills}</g><path d="M0 196C60 236 120 214 178 236S300 226 420 262" fill="none" stroke="#8cc4ea" stroke-width="3" opacity=".8"/>
+    <path d="${A}" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/><path id="i-g" d="${A}" fill="none" stroke="#c2185b" stroke-width="5" stroke-linecap="round" opacity=".18"/><path id="i-a" d="${A}" fill="none" stroke="#c2185b" stroke-width="5.5" stroke-linecap="round"/>
+    <g id="i-bg"><path d="${B}" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/><path d="${B}" fill="none" stroke="#0b6bcb" stroke-width="5.5" stroke-linecap="round"/></g><path id="i-s" d="${ST}" fill="none" stroke="#ffb800" stroke-width="5.5" stroke-linecap="round"/>
+    <circle id="i-da" r="8" fill="#ffb800" stroke="#fff" stroke-width="3"/><circle id="i-db" r="8" fill="#ffb800" stroke="#fff" stroke-width="3"/>
+    <rect x="22" y="252" width="376" height="74" rx="16" fill="#fff" opacity=".94"/><clipPath id="i-c"><rect id="i-cr" x="${x0}" y="250" width="${x1 - x0}" height="80"/></clipPath>
+    <g opacity=".25"><polyline points="${prof}" fill="none" stroke="#c2185b" stroke-width="2"/></g><g clip-path="url(#i-c)"><polygon points="${x0},320 ${prof} ${x1},320" fill="#c2185b" opacity=".2"/><polyline points="${prof}" fill="none" stroke="#c2185b" stroke-width="2.5"/></g>
+    <rect id="i-t" y="257" height="4" fill="#ffb800"/><rect id="i-b" y="318" height="4" fill="#ffb800"/><g id="i-ha" style="cursor:grab"><rect x="-34" y="246" width="44" height="86" fill="transparent"/><rect x="-14" y="257" width="14" height="65" rx="5" fill="#ffb800"/><path d="M-5 283-9 289.5-5 296" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round"/></g><g id="i-hb" style="cursor:grab"><rect x="-10" y="246" width="44" height="86" fill="transparent"/><rect width="14" y="257" height="65" rx="5" fill="#ffb800"/><path d="M5 283 9 289.5 5 296" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round"/></g>
+  </svg><div class="cap" id="i-cap">חותכים</div></div></div>
+  <div class="in"><h1>עורכים מסלול כמו סרטון</h1><p>פותחים קובץ שהגיע מחבר, גוררים ידיות, מחברים קטעים ומשתפים בחזרה. נסו לגרור את הידיות כאן למעלה.</p></div>
+  <div class="in"><button class="primary" id="in-o">${ic("file")}פתיחת קובץ מסלול</button><div class="btns" style="margin-top:8px"><button class="btn" id="in-d">${ic("path")}להתנסות במסלול לדוגמה</button></div><p class="note">הקבצים נשארים במכשיר שלכם</p></div>`;
+  const q = i => el.querySelector("#" + i), pa = q("i-a"), L = pa.getTotalLength(), ps = q("i-s"), SL = ps.getTotalLength(); let a = 0, b = 1, touched = false, raf = 0, dead = false;
+  const put = (join = 0) => {
+    pa.setAttribute("stroke-dasharray", `0 ${a * L} ${(b - a) * L} ${L}`); const xa = x0 + (x1 - x0) * a, xb = x0 + (x1 - x0) * b; q("i-cr").setAttribute("x", xa); q("i-cr").setAttribute("width", Math.max(0, xb - xa)); for (const r of ["i-t", "i-b"]) { q(r).setAttribute("x", xa); q(r).setAttribute("width", xb - xa); }
+    q("i-ha").setAttribute("transform", `translate(${xa})`); q("i-hb").setAttribute("transform", `translate(${xb})`); for (const [i, v] of [["i-da", a], ["i-db", b]]) { const p = pa.getPointAtLength(v * L); q(i).setAttribute("cx", p.x); q(i).setAttribute("cy", p.y); }
+    q("i-bg").style.opacity = Math.min(1, join * 2.5); q("i-bg").setAttribute("transform", `translate(${(1 - Math.min(1, join * 2.5)) * 46} ${(1 - Math.min(1, join * 2.5)) * -22})`); const s = Math.max(0, Math.min(1, (join - .45) / .45)); ps.style.opacity = s > 0 ? 1 : 0; ps.setAttribute("stroke-dasharray", `${s * SL} ${SL}`);
+  };
+  const ease = t => t < 0 ? 0 : t > 1 ? 1 : t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, t0 = performance.now(), cap = q("i-cap");
+  const loop = now => { if (touched || dead) return; const t = (now - t0) / 1000 % 9.5, k = ease((t - .7) / 1.3) - ease((t - 3.1) / 1), j = ease((t - 4.1) / 2.2) * (1 - ease((t - 8.7) / .6)); a = .26 * k; b = 1 - .2 * (ease((t - 1.3) / 1.2) - ease((t - 3.1) / 1)); cap.textContent = t < 3.5 ? "חותכים" : t < 6.8 ? "מחברים" : "ומשתפים בחזרה"; put(j); raf = requestAnimationFrame(loop); };
+  if (reduce) { a = .2; b = 1; put(1); cap.textContent = "חותכים ומחברים"; } else { put(); raf = requestAnimationFrame(loop); }
+  const svg = el.querySelector("svg"); for (const [id, k] of [["i-ha", "a"], ["i-hb", "b"]]) { const g = q(id); let d = false; g.addEventListener("pointerdown", e => { d = touched = true; g.setPointerCapture(e.pointerId); cap.textContent = "ככה חותכים"; put(); }); g.addEventListener("pointermove", e => { if (!d) return; const r = svg.getScreenCTM().inverse(), v = (new DOMPoint(e.clientX, e.clientY).matrixTransform(r).x - x0) / (x1 - x0); if (k === "a") a = Math.max(0, Math.min(b - .08, v)); else b = Math.min(1, Math.max(a + .08, v)); put(); }); g.addEventListener("pointerup", () => d = false); g.addEventListener("pointercancel", () => d = false); }
+  const bye = () => { if (dead) return; dead = true; cancelAnimationFrame(raf); localStorage.setItem("tf_seen", 1); el.classList.add("bye"); setTimeout(() => { el.hidden = true; el.innerHTML = ""; }, reduce ? 0 : 300); }; S.closeIntro = bye;
+  q("in-x").onclick = bye; q("in-o").onclick = () => { open(); $("file").addEventListener("change", bye, { once: true }); }; q("in-d").onclick = () => { bye(); demo(); };
+}

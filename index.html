@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>תפר · עורך מסלולי טיול</title>
+<meta name="description" content="פותחים קובץ מסלול, חותכים, מחברים ומשתפים בחזרה. עריכת מסלולי טיול בפשטות של עריכת סרטון.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f6f4ec">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="תפר"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" type="image/png" href="img/icon-192.png"><link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="app.css">
+<script src="vendor/maplibre-gl.js"></script><script src="vendor/maplibre-contour.js"></script>
+</head>
+<body>
+<div id="map"></div>
+<div class="top">
+  <button class="icon-btn glass" id="menu-btn" aria-label="הפרויקטים שלי" title="הפרויקטים שלי"></button>
+  <div class="search"><input id="q" class="glass" type="search" placeholder="חיפוש מקום או נ״צ" autocomplete="off" enterkeyhint="search" aria-label="חיפוש">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <ul class="results glass" id="results"></ul></div>
+  <button class="icon-btn glass" id="layers-btn" aria-label="שכבות" title="שכבות" aria-expanded="false" aria-controls="layers"></button>
+</div>
+<div class="quick" id="tracks" aria-label="המסלולים בפרויקט"></div>
+<div class="layers glass" id="layers" role="dialog" aria-label="שכבות"></div>
+<div class="hint" id="hint" role="status"></div>
+<div class="fine" id="fine" aria-hidden="true"></div>
+<section class="panel glass" id="panel" aria-label="עריכה">
+  <header id="ph"></header>
+  <div id="tl-wrap" hidden><canvas id="tl" tabindex="0" role="slider" aria-label="ציר המסלול. חצים מזיזים את הסמן"></canvas><div class="ends"><span id="tl-a"></span><span id="tl-h"></span><span id="tl-b"></span></div></div>
+  <div id="pb"></div>
+</section>
+<div id="drop" hidden><div>שחררו כאן את קובצי המסלול</div></div>
+<div id="intro" hidden role="dialog" aria-modal="true" aria-label="ברוכים הבאים"></div>
+<input type="file" id="file" multiple hidden>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

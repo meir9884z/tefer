@@ -1,0 +1,55 @@
+// רץ ברקע: בונה את רשת השטח ומחשב חיבורים, כדי שהמפה תישאר חלקה
+import { makeGrid, drawLine, fillPoly, search, toLine, analyze, elevAt, T } from "./terrain-core.js";
+import { decodeTile } from "./mvt.js";
+import { bbox, hav } from "./geo.js";
+let tileUrl = null; const tiles = new Map(), files = {};
+const json = n => files[n] ||= fetch(new URL(`../data/${n}.json`, import.meta.url)).then(r => { if (!r.ok) throw 0; return r.json(); }).catch(() => { delete files[n]; return null; });
+async function tile(z, x, y) {
+  const k = `${z}/${x}/${y}`;
+  if (!tiles.has(k)) tiles.set(k, (async () => {
+    tileUrl ||= fetch("https://tiles.openfreemap.org/planet").then(r => r.json()).then(j => j.tiles[0]).catch(e => { tileUrl = null; throw e; });
+    const r = await fetch((await tileUrl).replace("{z}", z).replace("{x}", x).replace("{y}", y)); if (r.status === 404 || r.status === 204) return {}; if (!r.ok) throw 0;
+    return decodeTile(await r.arrayBuffer(), z, x, y, ["transportation", "waterway", "water", "building"]);
+  })().catch(() => { tiles.delete(k); return null; }));
+  if (tiles.size > 160) tiles.delete(tiles.keys().next().value);
+  return tiles.get(k);
+}
+async function build(q) {
+  const g = makeGrid(q), [w, n] = g.ll(0, 0), [e, s] = g.ll(g.W - 1, g.H - 1), hit = b => !(b[0] > e || b[2] < w || b[1] > n || b[3] < s), Z = 14, N = 2 ** Z;
+  const tx = lon => Math.floor((lon + 180) / 360 * N), ty = lat => { const q = Math.sin(lat * Math.PI / 180); return Math.floor((.5 - Math.log((1 + q) / (1 - q)) / (4 * Math.PI)) * N); };
+  const jobs = []; for (let x = tx(w); x <= tx(e); x++) for (let y = ty(n); y <= ty(s); y++) jobs.push(tile(Z, x, y));
+  const [vt, cliffs, zones] = await Promise.all([Promise.all(jobs), json("cliffs"), json("zones")]);
+  const miss = vt.filter(t => !t).length, trails = [];
+  for (const t of vt) if (t) {
+    for (const f of t.water || []) if (f.props.intermittent !== 1) fillPoly(g, f.lines, g.block, 1);
+    for (const f of t.building || []) fillPoly(g, f.lines, g.block, 1);
+    for (const f of t.waterway || []) { const wet = f.props.class === "river" && f.props.intermittent !== 1 && !f.props.brunnel; for (const l of f.lines) { drawLine(g, l, g.stream, 1); if (wet) drawLine(g, l, g.block, 1); } }
+    for (const f of t.transportation || []) {
+      const c = f.props.class, b = f.props.brunnel; if (f.type !== 2 || f.props.access === "no") continue;
+      if ((c === "motorway" || c === "rail" || c === "transit") && !b) f.lines.forEach(l => drawLine(g, l, g.block, 1));
+      else if (["trunk", "primary", "secondary"].includes(c)) f.lines.forEach(l => drawLine(g, l, g.trail, T.ROAD));
+      else if (["path", "track", "minor", "service", "tertiary"].includes(c)) trails.push(...f.lines);
+    }
+  }
+  for (const l of trails) { drawLine(g, l, g.trail, T.TRAIL); const bb = bbox(l, g.cell * 2); g.lines.push({ c: l, bb }); }
+  if (cliffs) for (const c of cliffs.c) if (hit(c.b ||= bbox(c.l))) drawLine(g, c.l, g.cliff, 1);
+  if (zones) for (const f of zones.features) { const v = f.properties.k === "mil" ? 1 : 2; for (const p of f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) if (hit(bbox(p[0]))) fillPoly(g, p, g.zone, v); }
+  return { g, quality: { cliffs: !!cliffs && !cliffs.gaps.some(hit), zones: !!zones, tiles: vt.length, miss, cell: g.cell } };
+}
+onmessage = async ({ data: q }) => {
+  try {
+    postMessage({ id: q.id, step: "grid" });
+    const { g, quality } = await build(q), out = []; let here = false;
+    if (q.mode === "analyze") return postMessage({ id: q.id, ok: true, quality, reports: q.lines.map(l => analyze(g, l)) });
+    postMessage({ id: q.id, step: "search" });
+    const stops = [q.start, ...(q.vias || []), q.goal];
+    for (const prof of ["gentle", "direct"]) {
+      let line = [], ok = true;
+      for (let i = 1; i < stops.length; i++) { const r = search(g, stops[i - 1], stops[i], prof); if (!r) { ok = false; break; } const l = toLine(g, r.cells, stops[i - 1], stops[i] || null); line = line.concat(line.length ? l.slice(1) : l); }
+      if (ok && !q.goal && line.length === 1) here = true; if (ok && line.length > 1) out.push({ prof, line, report: analyze(g, line) });
+    }
+    // שתי הצעות כמעט זהות: מציגים רק אחת
+    if (out.length === 2 && Math.abs(out[0].report.dist - out[1].report.dist) < 25 && Math.abs(out[0].report.up - out[1].report.up) < 8) out.pop();
+    postMessage({ id: q.id, ok: true, quality, here, routes: out, reports: (q.lines || []).map(l => analyze(g, l)) });
+  } catch (e) { postMessage({ id: q.id, error: String(e?.message || e) }); }
+};

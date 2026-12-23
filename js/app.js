@@ -1,0 +1,98 @@
+// עלייה, ייבוא קבצים, חיפוש, שכבות וחיבור הכפתורים
+import { S, P, T, $, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, editTap, addWp, poiPop, initMap, esc, n, km, M, G, ic, DB, tl } from "./core.js";
+import { openReplace, guard, bindFree, openProject } from "./modes.js";
+import { createMap, applyLayers, layerState, loadData } from "./mapbase.js"; import { parseFile } from "./formats.js"; import { intro } from "./intro.js";
+
+// ---------- ייבוא ----------
+export async function importFiles(files) {
+  files = [...files]; if (!files.length) return; toast(`<span class="spin"></span> קורא ${files.length > 1 ? n(files.length) + " קבצים" : "את הקובץ"}…`, { ms: 60000 });
+  let p = P(), got = [], wps = 0; const bad = [], first = !p.tracks.length;
+  for (const f of files) {
+    try {
+      if (f.size > 60e6) throw new Error("הקובץ גדול מדי (מעל 60MB)"); const r = await parseFile(await f.arrayBuffer(), f.name || "");
+      for (const t of r.tracks) { const sid = M.uid(), a = addTrack(t.name, t.segs.map(s => M.mkClip("rec", s)), p, { srcs: [sid] }); p = { ...a.p, sources: { ...a.p.sources, [sid]: { name: t.name, file: f.name, format: r.format, segs: t.segs } } }; got.push(a.t); }
+      p = { ...p, waypoints: [...p.waypoints, ...r.waypoints.map(w => ({ ...w, id: M.uid(), lock: false }))] }; wps += r.waypoints.length;
+    } catch (e) { bad.push(`${esc(f.name || "קובץ")}: ${esc(e.message || "לא נקרא")}`); console.warn(e); }
+  }
+  if (got.length) {
+    if (first && p.name === "פרויקט חדש") p = { ...p, name: got[0].name }; p = { ...p, active: got[0].id }; if (S.mode !== "edit") closeMode(); commit(p, "פתיחת קובץ", { head: 0 }); DB.addVersion(p, "נפתח: " + got[0].name).catch(() => {});
+    const go = () => fit(got.map(t => M.flat(t).pts)); S.ready ? go() : S.onReady = go;
+  }
+  if (bad.length) toast(bad.join("<br>"), { err: true }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else toast("גררו את הידיות בציר כדי לקצר, או הקישו על המסלול במפה", { ms: 6500 });
+}
+$("file").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; await importFiles(f); };
+const pick = () => $("file").click();
+let dc = 0; const hasF = e => [...(e.dataTransfer?.types || [])].includes("Files");
+addEventListener("dragenter", e => { if (hasF(e)) { dc++; $("drop").hidden = false; } }); addEventListener("dragleave", e => { if (hasF(e) && --dc <= 0) { dc = 0; $("drop").hidden = true; } }); addEventListener("dragover", e => { if (hasF(e)) e.preventDefault(); });
+addEventListener("drop", e => { if (!hasF(e)) return; e.preventDefault(); dc = 0; $("drop").hidden = true; if (!$("intro").hidden) S.closeIntro?.(); importFiles(e.dataTransfer.files); });
+async function demo() {
+  const names = ["demo-a.gpx", "demo-b.gpx"]; try { const fs = await Promise.all(names.map(async f => { const r = await fetch("data/" + f); if (!r.ok) throw 0; return new File([await r.blob()], f); })); if (P().tracks.length) openProject(M.newProject("מסלול לדוגמה")); else quiet({ ...P(), name: "מסלול לדוגמה" }); await importFiles(fs); } catch { toast("המסלול לדוגמה לא נטען. בדקו את החיבור", { err: true }); }
+}
+
+// ---------- פעולות עריכה ----------
+const range = () => { const t = T(), f = M.flat(t), [a, b] = selR(); return { t, f, a, b }; };
+const acts = {
+  close: closeMode, undo, redo, open: pick, demo, drawnew: () => setMode("draw", { fresh: true, end: "new" }), export: () => setMode("export"), draw: () => setMode("draw"), join: () => setMode("join"), clips: () => setMode("clips"), shorten: () => setMode("shorten"), match: () => setMode("match"), clean: () => setMode("clean"), compare: () => setMode("compare"), details: () => setMode("details"), replace: openReplace,
+  unsel() { S.sel = S.pick = null; render(); },
+  split() { const t = T(), f = M.flat(t); if (S.head < 5 || S.head > f.len - 5) return toast("גררו את הסמן בציר למקום הפיצול, ואז לחצו שוב"); const x = M.splitAt(t, S.head); if (x.clips.length === t.clips.length) return toast("כבר יש כאן חיתוך"); try { navigator.vibrate?.(15); } catch {} commit(withTrack(x), "פיצול"); const d = S.head; toast("המסלול פוצל לשני קטעים", { act: "להפריד למסלולים", fn: () => { const t = T(), r = M.cutAt(t.clips, d), a = M.setClips(t, r.clips.slice(0, r.k)), b = r.clips.slice(r.k); const q = addTrack(t.name + " ב׳", b, withTrack(a), { srcs: t.srcs }); commit({ ...q.p, active: t.id }, "הפרדה לשני מסלולים", { msg: "נוצרו שני מסלולים" }); }, ms: 7000 }); },
+  del() { const { t, f, a, b } = range(); guard(M.locksIn(t, P().waypoints, a, b), () => { const x = M.removeRange(t, a, b), g = x.clips.length ? M.flat(x).gaps.length > f.gaps.length : false; commit(withTrack(x), "מחיקת קטע", { ghost: sub(f, a, b), head: a, msg: `נמחקו ${km(b - a)}${g ? ". נשאר פער שאפשר לחבר" : ""}` }); }); },
+  keep() { const { t, f, a, b } = range(), w = P().waypoints; guard([...new Set([...M.locksIn(t, w, -1, a), ...M.locksIn(t, w, b, f.len + 1)])], () => commit(withTrack(M.keepRange(t, a, b)), "קיצור", { ghost: [...sub(f, 0, a), ...sub(f, b, f.len)], head: 0, msg: `נשארו ${km(b - a)}` })); },
+  copy() { const { t, a, b } = range(); S.board = M.slice(t, a, b); toast(`הועתקו ${km(b - a)}. ההדבקה מחכה בסרגל`); S.sel = null; render(); },
+  paste() { const t = T(), f = M.flat(t), h = S.head, end = h > f.len - 5, st = h < 5; const x = end ? M.setClips(t, [...t.clips, ...S.board.map(c => ({ ...c, id: M.uid() }))]) : st ? M.setClips(t, [...S.board.map(c => ({ ...c, id: M.uid() })), ...t.clips]) : M.insertAt(t, h, S.board); commit(withTrack(x), "הדבקה", { msg: end ? "הודבק בסוף המסלול" : st ? "הודבק בהתחלה" : "הודבק במקום הסמן" }); },
+  newtrack() { const { t, a, b } = range(), c = M.slice(t, a, b), q = addTrack(`${t.name} · קטע`, c, P(), { srcs: t.srcs }); commit(q.p, "העתקה למסלול חדש", { head: 0, msg: "הקטע נפתח כמסלול חדש. המקור לא השתנה" }); },
+  reverse() { const { t, a, b } = range(); commit(withTrack(partial() ? M.reverseRange(t, a, b) : M.reverseTrack(t)), partial() ? "היפוך קטע" : "היפוך כיוון", { msg: partial() ? "הקטע התהפך" : "כיוון ההליכה התהפך", head: partial() ? a : 0 }); },
+  restore() { const { t, a, b } = range(); commit(withTrack(M.restoreRange(t, a, b)), "חזרה להקלטה", { msg: "ההקלטה המקורית חזרה" }); },
+  loop() {
+    const t = T(), f = M.flat(t); if (M.isLoop(t)) { if (S.head < 5 || S.head > f.len - 5) return toast("גררו את הסמן בציר לנקודת ההתחלה החדשה, ואז לחצו שוב"); return commit(withTrack(M.rotateStart(t, S.head)), "שינוי נקודת התחלה", { head: 0, msg: "המסלול מתחיל עכשיו כאן" }); }
+    const s = f.pts[0], e = f.pts[f.pts.length - 1]; setMode("connect", { title: "הפיכה למסלול מעגלי", sub: "איך חוזרים להתחלה?", from: e, to: s, over: f, others: [{ title: "חזרה באותה דרך", pts: f.gaps.length ? null : f.pts.slice().reverse().map(p => [p[0], p[1], p[2], null]), kind: "other", color: t.color }].filter(o => o.pts), done: c => commit(withTrack(M.setClips(t, [...t.clips, c])), "הפיכה למעגלי", { msg: "המסלול מעגלי" }) });
+  },
+  exit() { const t = T(), f = M.flat(t), st = S.head < f.len / 2 && S.head < 5 ? true : false, p = st ? f.pts[0] : f.pts[f.pts.length - 1]; setMode("connect", { title: "יציאה לשביל הקרוב", sub: st ? "מתחילת המסלול" : "מסוף המסלול", from: p, to: null, done: c => commit(withTrack(M.setClips(t, st ? [M.revClip(c), ...t.clips] : [...t.clips, c])), "יציאה לשביל", { msg: "המסלול ממשיך עד השביל" }) }); },
+};
+$("panel").addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; const a = b.dataset.act; (S.mode !== "edit" && modes[S.mode].acts?.[a] || acts[a])?.(b); });
+$("panel").addEventListener("change", e => { const k = e.target.dataset?.sw; if (k) { modes[S.mode].sw?.[k]?.(e.target.checked); render(); } });
+$("panel").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input.inp")) e.target.blur(); if ((e.key === "Enter" || e.key === " ") && e.target.matches(".clip,.st")) { e.preventDefault(); e.target.click(); } });
+$("tracks").addEventListener("click", e => { const b = e.target.closest("[data-track]"); if (!b) return; const id = b.dataset.track; if (id === "+") return pick(); if (S.mode !== "edit") closeMode(); if (id === P().active) setMode("track"); else { if (P().tracks.find(t => t.id === id).hidden) quiet(withTrack({ ...P().tracks.find(t => t.id === id), hidden: false })); activate(id); fit([M.flat(T()).pts]); } });
+addEventListener("keydown", e => { if (e.target.matches("input")) return; const z = (e.metaKey || e.ctrlKey) && e.code === "KeyZ"; if (z) { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (e.key === "Escape") { if (S.mode !== "edit") closeMode(); else if (S.sel || S.pick != null) acts.unsel(); } else if ((e.key === "Delete" || e.key === "Backspace") && S.mode === "edit" && S.sel) acts.del(); else if (e.code === "KeyS" && !e.metaKey && !e.ctrlKey && S.mode === "edit" && T()) acts.split(); });
+
+// ---------- שכבות ----------
+$("menu-btn").innerHTML = ic("menu"); $("layers-btn").innerHTML = ic("layers"); $("menu-btn").onclick = () => S.mode === "menu" ? closeMode() : setMode("menu");
+function layersUI() {
+  const L = layerState, b = (k, t) => `<button data-base="${k}" aria-pressed="${L.base === k}">${t}</button>`, r = (k, t) => `<label class="row">${t}<input type="checkbox" class="sw" data-l="${k}" ${L[k] ? "checked" : ""}></label>`;
+  $("layers").innerHTML = `<section><h3>מפת בסיס</h3><div class="seg">${b("outdoor", "טיולים")}${b("white", "מפה לבנה")}${b("sat", "לוויין")}</div><div class="seg" style="margin-top:6px">${b("ihm", "Israel Hiking")}${b("otm", "טופו")}</div></section><section>${r("trails", "שבילים מסומנים")}${r("paths", "שבילים לא מסומנים ודרכי עפר")}${r("zones", "שמורות ושטחי אש")}${r("streams", "נחלים")}${r("pois", "נקודות עניין")}${r("contours", "קווי גובה")}${r("hillshade", "הצללת תבליט")}${r("relief", "מפת חום של גובה")}</section><div class="credits">מפה ושבילים: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>. גבהים: Terrain Tiles (Mapzen, SRTM). ניתוב: Valhalla (FOSSGIS) ו־BRouter. לוויין: Esri, Maxar. בחיפוש שביל והצמדה נשלחות לשירות הניתוב הקואורדינטות של הקטע בלבד.</div>`;
+}
+const layersOpen = v => { $("layers").classList.toggle("open", v); $("layers-btn").setAttribute("aria-expanded", v); }; $("layers-btn").onclick = () => { layersUI(); layersOpen(!$("layers").classList.contains("open")); };
+$("layers").addEventListener("click", e => { const b = e.target.closest("[data-base]"); if (b) { layerState.base = b.dataset.base; applyLayers(); layersUI(); } }); $("layers").addEventListener("change", e => { layerState[e.target.dataset.l] = e.target.checked; applyLayers(); });
+
+// ---------- חיפוש ----------
+const q = $("q"), res = $("results"); let hits = [];
+const norm = s => s.replace(/[״"׳'`-]/g, " ").replace(/\s+/g, " ").trim();
+async function search(online) {
+  const s = norm(q.value); if (s.length < 2) return res.classList.remove("open"); hits = []; const c = q.value.match(/(-?\d+\.\d+)[,\s]+(-?\d+\.\d+)/); if (c) { let [a, b] = [+c[1], +c[2]]; if (a > 34 && a < 36.5 && b > 29 && b < 34) [a, b] = [b, a]; if (Math.abs(a) <= 90 && Math.abs(b) <= 180) hits.push({ n: `${a}, ${b}`, t: "נקודת ציון", p: [b, a] }); }
+  const [po, sr] = await Promise.all([loadData("pois").catch(() => null), loadData("streams").catch(() => null)]); if (norm(q.value) !== s) return; const seen = new Set();
+  for (const [f, t] of [[sr, "נחל"], [po, "נקודת עניין"]]) for (const x of f?.features || []) { const nm = x.properties.name; if (!nm || !norm(nm).includes(s) || seen.has(nm)) continue; seen.add(nm); const g = x.geometry, l = g.type === "Point" ? null : g.type === "LineString" ? g.coordinates : g.coordinates[0]; hits.push({ n: nm, t, p: l ? l[l.length >> 1] : g.coordinates }); if (hits.length > 40) break; }
+  hits.sort((a, b) => norm(b.n).startsWith(s) - norm(a.n).startsWith(s) || a.n.length - b.n.length); hits = hits.slice(0, 7);
+  if (online) try { const r = await (await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q.value)}&format=jsonv2&countrycodes=il,ps&accept-language=he&limit=6`)).json(); hits.push(...r.map(x => ({ n: x.display_name.split(",").slice(0, 2).join(","), t: "מקום", p: [+x.lon, +x.lat] }))); } catch { toast("החיפוש ברשת לא זמין כרגע"); }
+  res.innerHTML = hits.map((h, i) => `<li><button data-i="${i}"><span>${esc(h.n)}</span><small>${h.t}</small></button></li>`).join("") + (online ? hits.length ? "" : '<li class="none">לא נמצא מקום בשם הזה</li>' : `<li><button data-i="net"><span>חיפוש יישובים ומקומות נוספים</span></button></li>`); res.classList.add("open");
+}
+let qt = 0; q.oninput = () => { clearTimeout(qt); qt = setTimeout(search, 150); }; q.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); search(true); } if (e.key === "Escape") { res.classList.remove("open"); q.blur(); } };
+res.onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.i === "net") return search(true); const h = hits[+b.dataset.i]; res.classList.remove("open"); q.blur(); S.map.flyTo({ center: h.p, zoom: 14, duration: 900 }); if (S.mode === "edit" && T()) poiPop(h.p, h.n); };
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".search")) res.classList.remove("open"); if (!e.target.closest("#layers,#layers-btn")) layersOpen(false); });
+
+// ---------- עלייה ----------
+S.h = new M.History(M.newProject()); render();
+const saved = await (async () => { try { const id = localStorage.getItem("tf_last"); return id ? await DB.loadProject(id) : null; } catch { return null; } })();
+if (saved?.p) S.h = new M.History(saved.p, saved.hist);
+render();
+const map = createMap([35.12, 31.77], 10.5, m => { if (S.ready) return; initMap(m); render(); if (S.onReady) { S.onReady(); S.onReady = null; } else { const l = P().tracks.filter(t => !t.hidden).map(t => M.flat(t).pts); if (l.length) fit(l); } });
+S.map = map; bindFree(map.getCanvasContainer());
+map.on("click", e => { if (S.lp && Date.now() - S.lp < 700) return; if (S.mode === "edit") editTap(e.lngLat, e.point); else modes[S.mode].tap?.(e.lngLat, e.point); });
+map.on("contextmenu", e => hold(e.lngLat)); const hold = ll => { if (S.mode !== "edit" || Date.now() - (S.lp || 0) < 900) return; S.lp = Date.now(); try { navigator.vibrate?.(12); } catch {} addWp([+ll.lng.toFixed(6), +ll.lat.toFixed(6)], "נקודה חדשה", true); };
+{ let t = 0, p = null; const c = map.getCanvas(); c.addEventListener("touchstart", e => { clearTimeout(t); if (e.touches.length > 1) return; const r = c.getBoundingClientRect(); p = [e.touches[0].clientX - r.left, e.touches[0].clientY - r.top]; t = setTimeout(() => hold(map.unproject(p)), 560); }, { passive: true }); c.addEventListener("touchmove", e => { const r = c.getBoundingClientRect(); if (p && Math.hypot(e.touches[0].clientX - r.left - p[0], e.touches[0].clientY - r.top - p[1]) > 9) clearTimeout(t); }, { passive: true }); for (const k of ["touchend", "touchcancel"]) c.addEventListener(k, () => clearTimeout(t)); }
+addEventListener("pagehide", () => save(true)); document.addEventListener("visibilitychange", () => { if (document.hidden) save(true); });
+S.intro = () => intro({ open: pick, demo });
+if (new URLSearchParams(location.search).has("inbox")) { history.replaceState(null, "", "./"); try { const c = await caches.open("tefer-inbox"), ks = await c.keys(), fs = []; for (const k of ks) { const r = await c.match(k); fs.push(new File([await r.blob()], decodeURIComponent(r.headers.get("x-name") || "file"))); await c.delete(k); } localStorage.setItem("tf_seen", 1); await importFiles(fs); } catch (e) { console.warn(e); } }
+else if (!localStorage.getItem("tf_seen") && !P().tracks.length) S.intro();
+window.launchQueue?.setConsumer(async l => { if (l.files?.length) { S.closeIntro?.(); importFiles(await Promise.all(l.files.map(f => f.getFile()))); } });
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
+navigator.storage?.persist?.().catch(() => {});
+window.TEFER = { S, P, T, M, importFiles };
