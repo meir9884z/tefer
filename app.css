@@ -196,3 +196,7 @@ body:is(.layon, [data-mode="menu"], [data-mode="off"], [data-mode="export"], [da
 /* איפה אני במסלול: על המפה ועל הגרף */
 .tipm { background: var(--ink); color: #fff; border-radius: 10px; padding: 5px 10px; font: 500 13px Heebo; white-space: nowrap; display: flex; gap: 8px; align-items: baseline; pointer-events: none; box-shadow: 0 3px 12px rgba(17,24,39,.32); font-variant-numeric: tabular-nums; z-index: 3; } .tipm[hidden] { display: none; } .tipm b { font-size: 14px; font-weight: 700; }
 #tl-wrap { position: relative; } #tl-tip { position: absolute; top: -24px; transform: translateX(-50%); direction: rtl; }
+
+/* מאיפה לאיפה לחבר */
+.pinp { cursor: grab; touch-action: none; padding: 8px 4px 6px; } .pinp:active { cursor: grabbing; } .pinp b { display: block; color: #fff; background: #15803d; font: 700 14px Heebo; padding: 6px 13px; border: 2.5px solid #fff; border-radius: 14px; box-shadow: 0 3px 10px rgba(0,0,0,.35); } .pinp.y b { background: #b91c1c; }
+.hint button svg.i { width: 16px; height: 16px; vertical-align: -3px; margin-inline-end: 4px; }

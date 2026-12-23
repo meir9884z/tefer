@@ -1,5 +1,5 @@
 // מודל העריכה: מסלול = רצף קליפים, כמו ציר זמן בעורך וידאו. כל הפעולות מחזירות מצב חדש ולא משנות את הקיים.
-import { hav, clamp, lowerIdx, lerpPt, nearestOn, passes } from "./geo.js";
+import { hav, clamp, lowerIdx, lerpPt, nearestOn, passes, pointAt } from "./geo.js";
 export const GAP = 30;                         // מעל 30 מ׳ בין קליפים זה פער אמיתי שצריך לחבר
 export const COLORS = ["#c2185b", "#0b6bcb", "#e8590c", "#7c3aed", "#0f8a7e", "#a16207", "#be123c", "#1e40af"];
 export const KINDS = { rec: "הקלטה מקורית", free: "שרטוט חופשי", line: "קו ישר", trail: "לפי שבילים", match: "הוצמד לשביל", terrain: "הצעת שטח לא מאומתת", clean: "הקלטה שנוקתה", other: "ממסלול אחר" };
@@ -99,6 +99,16 @@ export function joinOptions(A, B) {
   const a = flat(A).pts, b = flat(B).pts, a0 = a[0], a1 = a[a.length - 1], b0 = b[0], b1 = b[b.length - 1];
   return [["ab", hav(a1, b0), "ואז", false], ["aB", hav(a1, b1), "ואז, בכיוון הפוך,", true], ["ba", hav(b1, a0), "אחרי", false], ["Ba", hav(b0, a0), "אחרי, בכיוון הפוך,", true]]
     .map(([id, gap, txt, rev]) => ({ id, gap, txt, rev, before: id[1] === "a" })).sort((x, y) => (x.gap + (x.rev ? 25 : 0)) - (y.gap + (y.rev ? 25 : 0)));
+}
+// חיבור מנקודה לנקודה: הולכים על X עד x, ועל Y מ־y והלאה. שניהם כבר בכיוון ההליכה
+export function cutJoin(X, x, Y, y) {
+  const fx = flat(X), fy = flat(Y), mx = Math.min(20, fx.len / 4), my = Math.min(20, fy.len / 4); x = clamp(x, mx, fx.len); y = clamp(y, 0, fy.len - my);
+  const a = x > fx.len - .5 ? X.clips : slice(X, 0, x), b = y < .5 ? Y.clips : slice(Y, y, fy.len), p = a[a.length - 1].pts, from = p[p.length - 1], to = b[0].pts[0]; return { a, b, from, to, gap: hav(from, to), x, y };
+}
+// שתי הנקודות הכי קרובות בין שני מסלולים
+export function closest(A, B) {
+  const a = flat(A), b = flat(B); let best = { dist: Infinity }; const st = Math.max(1, Math.ceil(a.pts.length / 300)); for (let i = 0; i < a.pts.length; i += st) { const q = nearestOn(a.pts[i], b.pts, b.cum); if (q.dist < best.dist) best = { dist: q.dist, a: a.cum[i], b: q.d }; }
+  for (let k = 0; k < 4; k++) { const q = nearestOn(pointAt(b.pts, b.cum, best.b), a.pts, a.cum), r = nearestOn(pointAt(a.pts, a.cum, q.d), b.pts, b.cum); best = { dist: r.dist, a: q.d, b: r.d }; } return best;
 }
 export const join = (A, B, id) => { const b = /B/.test(id) ? revClips(B.clips) : B.clips; return setClips(A, id[1] === "a" ? [...b, ...A.clips] : [...A.clips, ...b]); };
 // נקודות חובה שייעלמו מהמסלול אם הטווח יימחק

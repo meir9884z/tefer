@@ -67,3 +67,5 @@ test("טיפוס מצטבר: רעש לא נספר", () => {
 });
 test("שקיעה בירושלים ב־21 בדצמבר סביב 16:39", () => { const s = sunTimes(new Date(2026, 11, 21), 35.2, 31.78).set; const m = s.getUTCHours() * 60 + s.getUTCMinutes(); near(m, 14 * 60 + 39, 5); });
 test("זמן הליכה", () => { near(walkHours(3950, 0, 0), 1, .001); near(walkHours(3600, 326, 0) * 60, 93, 4); near(walkHours(6400, 783, 51) * 60, 193, 8); near(walkHours(14400, 1185, 386) * 60, 382, 16); near(walkHours(4600, 0, 336) * 60, 83, 3); });
+
+test("חיבור מנקודה לנקודה: שומר עד x ומ־y, והנקודות הקרובות נמצאות", () => { const A = tr(line(101)), B = tr(line(101, 10, 0, 300)), fa = M.flat(A), fb = M.flat(B), q = M.cutJoin(A, 400, B, 700); near(M.flat({ clips: q.a }).len, 400, 1); near(M.flat({ clips: q.b }).len, fb.len - 700, 1); const all = M.cutJoin(A, fa.len, B, 0); assert.equal(all.a, A.clips); assert.equal(all.b, B.clips); assert.ok(M.closest(A, B).dist <= all.gap + 1); });

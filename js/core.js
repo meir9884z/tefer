@@ -117,7 +117,7 @@ export function renderMap() {
   drawEnds(); setSrc("gaps", fc(f ? f.gaps.map(g => ls([g.a, g.b])) : []));
   setSrc("orig", fc(S.showOrig && t ? origLines(t).map(l => ls(l)) : []));
   gapM.forEach(m => m.remove()); gapM.length = 0;
-  if (f && S.mode === "edit") for (const g of f.gaps.slice(0, 8)) { const b = document.createElement("button"); b.className = "gapb"; b.innerHTML = ic("join") + "חיבור"; b.setAttribute("aria-label", `חיבור פער של ${Math.round(g.len)} מטר`); b.onclick = e => { e.stopPropagation(); modes.connect.gap(g); }; gapM.push(new maplibregl.Marker({ element: b }).setLngLat([(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2]).addTo(S.map)); }
+  if (f && S.mode === "edit") for (const g of f.gaps.slice(0, 8)) { const b = document.createElement("button"); b.className = "gapb"; b.innerHTML = ic("magnet") + "חיבור"; b.setAttribute("aria-label", `חיבור פער של ${Math.round(g.len)} מטר`); b.onclick = e => { e.stopPropagation(); modes.connect.gap(g); }; gapM.push(new maplibregl.Marker({ element: b }).setLngLat([(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2]).addTo(S.map)); }
   wpM.forEach(m => m.remove()); wpM.length = 0;
   for (const w of p.waypoints) { const b = document.createElement("button"); b.className = "wpm" + (w.lock ? " lock" : ""); b.title = w.name; b.setAttribute("aria-label", w.name + (w.lock ? ", נקודת חובה" : "")); b.onclick = e => { e.stopPropagation(); if (S.mode !== "edit" && S.mode !== "wp") return modes[S.mode].tap?.({ lng: w.p[0], lat: w.p[1] }, S.map.project([w.p[0], w.p[1]])); setMode("wp", { w }); }; wpM.push(new maplibregl.Marker({ element: b, anchor: "bottom" }).setLngLat(w.p).addTo(S.map)); }
   drawSel(); drawHead();
@@ -181,11 +181,11 @@ function liveStats(headOnly) {
 const tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
 let toolKey = "";
 function renderTools() {
-  const t = T(), f = M.flat(t), [a, b] = selR(), k = JSON.stringify([partial(), S.pick != null, t.id, !!S.board, M.canRestore(t, a, b), M.isLoop(t), t.clips.length > 1, P().tracks.length > 1]); if (k === toolKey && $("pb").querySelector(".tools")) return; toolKey = k;
+  const t = T(), f = M.flat(t), [a, b] = selR(), k = JSON.stringify([partial(), S.pick != null, t.id, !!S.board, M.canRestore(t, a, b), M.isLoop(t), f.gaps.length, t.clips.length > 1, P().tracks.length > 1]); if (k === toolKey && $("pb").querySelector(".tools")) return; toolKey = k;
   const paste = S.board ? tb("paste", "paste", "הדבקה") : "", rest = M.canRestore(t, a, b) ? tb("restore", "restore", "להקלטה המקורית") : "";
   $("pb").innerHTML = `<div class="tools" role="toolbar">${partial()
     ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + tb("clean", "clean", "ניקוי GPS") + paste + tb("unsel", "x", "ביטול בחירה")
-    : tb("split", "split", "פיצול") + tb("draw", "pen", "שרטוט") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("shorten", "ruler", "קיצור למרחק") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + tb("clean", "clean", "ניקוי GPS") + tb("exit", "exit", "יציאה לשביל") + rest + paste + tb("compare", "cmp", "השוואה למקור") + tb("details", "info", "פרטים")}</div>`;
+    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("split", "split", "פיצול") + tb("draw", "pen", "שרטוט") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("shorten", "ruler", "קיצור למרחק") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + tb("clean", "clean", "ניקוי GPS") + tb("exit", "exit", "יציאה לשביל") + rest + paste + tb("compare", "cmp", "השוואה למקור") + tb("details", "info", "פרטים")}</div>`;
 }
 export function render(animate) {
   const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
