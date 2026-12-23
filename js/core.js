@@ -63,11 +63,11 @@ export function addTrack(name, clips, p = P(), extra = {}) { const t = M.mkTrack
 export const quiet = p => { S.h.now = p; save(); };       // שינוי שלא נכנס לביטול (בחירת מסלול פעיל, הסתרה)
 export function undo() { const l = S.h.undo(); if (!l) return; after("בוטל: " + l); } export function redo() { const l = S.h.redo(); if (!l) return; after("בוצע שוב: " + l); }
 function after(m) { if (S.mode !== "edit") setMode("edit"); S.sel = S.pick = null; const t = T(); S.head = Math.min(S.head, t ? M.flat(t).len : 0); save(); render(true); toast(m, { ms: 2200 }); }
-export function activate(id) { if (P().active === id) return; quiet({ ...P(), active: id }); S.sel = S.pick = null; S.head = 0; render(); }
+export function activate(id) { if (P().active === id) return; S.tip = false; quiet({ ...P(), active: id }); S.sel = S.pick = null; S.head = 0; render(); }
 
 // ---------- מצבים (חלוניות) ----------
 export function setMode(name, data) {
-  modes[S.mode]?.leave?.(); S.tip = false; clearOverlays(); if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; S.sheet?.set("open", true); modes[name].enter?.(data); render();
+  modes[S.mode]?.leave?.(); S.tip = false; S.hov = null; clearOverlays(); if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; S.sheet?.set("open", true); modes[name].enter?.(data); render();
 }
 export const closeMode = () => setMode("edit");
 export const head = (title, sub = "", { ok, okDis, back = true } = {}) => `${back ? `<button class="rb" data-act="close" aria-label="סגירה">${ic("x")}</button>` : ""}<div class="ttl">${title}${sub ? `<small>${sub}</small>` : ""}</div>${ok ? `<button class="pillb" data-act="ok" ${okDis ? "disabled" : ""}>${ic("check")}${ok}</button>` : ""}`;
@@ -152,14 +152,13 @@ function dragHandle(k, m) { learn("hands");                    // הידית נ�
   const c = G.pointAt(f.pts, f.cum, S.sel ? S.sel[k] : S.pick); m.setLngLat([c[0], c[1]]); drawSel(); drawHead(); tl.a = S.sel?.a ?? 0; tl.b = S.sel?.b ?? f.len; tl.head = S.head; tl.draw(); liveStats();
 }
 // בועה עם המרחק מההתחלה והגובה, על המפה ועל הגרף יחד
-let tipM = null, tipT = 0;
+let tipM = null;
 function tip(d) {
-  const t = T(), g = $("tl-tip"); if (d == null || !t || t.hidden || S.mode !== "edit" || !S.map) { tipM?.remove(); tipM = null; g.hidden = true; return; }
+  const t = T(); if (d == null || !t || t.hidden || S.mode !== "edit" || !S.map) { tipM?.remove(); tipM = null; return; }
   const f = M.flat(t), p = G.pointAt(f.pts, f.cum, d), e = eles(f), i = G.lowerIdx(f.cum, d), h = p[2] ?? e[i], x = `<b>${km(d)}</b>${h != null ? `<span>גובה ${n(Math.round(h))} מ׳</span>` : ""}`;
   if (!tipM) { const el = document.createElement("div"); el.className = "tipm"; tipM = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -20] }).setLngLat([p[0], p[1]]).addTo(S.map); } tipM.setLngLat([p[0], p[1]]).getElement().innerHTML = x;
-  g.hidden = $("tl-wrap").hidden; g.innerHTML = x; clearTimeout(tipT); tipT = setTimeout(() => g.hidden = true, 2500); const w = g.offsetWidth / 2, c = $("tl").offsetLeft + tl.x(d); g.style.left = G.clamp(c, w + 4, $("tl-wrap").offsetWidth - w - 4) + "px";
 }
-const hover = d => { if (S.mode !== "edit" || S.pick != null) return; const t = T(); if (!t) return; if (d == null) { tip(S.tip ? S.head : null); return drawHead(); } tip(d); const f = M.flat(t); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, d))])); };
+const hover = d => { if (S.mode !== "edit" || S.pick != null) return; const t = T(); if (!t) return; S.hov = d; liveStats(); if (d == null) return drawHead(); tip(d); const f = M.flat(t); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, d))])); };
 function drawHead() { tip(S.tip ? S.head : null); const t = T(); if (!t || t.hidden || S.mode !== "edit") return setSrc("head", fc([])); const f = M.flat(t); if (S.head < 1 || S.head > f.len - 1) return setSrc("head", fc([])); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, S.head))])); }
 export function pad() { const h = $("panel").offsetHeight; return { top: Math.min(120, innerHeight * .16), bottom: Math.min(h + 40, innerHeight * .62), left: 44, right: 60 }; }
 export function fit(lines, max = 16) { const pts = lines.flat(); if (!pts.length) return; const b = G.bbox(pts, 60); S.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad(), maxZoom: max, duration: reduce() ? 0 : 700 }); }
@@ -173,9 +172,12 @@ export const tl = new Timeline($("tl"), {
 
 // ---------- חלונית ----------
 function liveStats(headOnly) {
-  const t = T(); if (!t || S.mode !== "edit") return; const f = M.flat(t), [a, b] = selR(), e = eles(f), hEl = e[G.lowerIdx(f.cum, S.head)];
-  $("tl-h").innerHTML = `${km(S.head)}${hEl != null ? ` · גובה ${n(Math.round(hEl))}` : ""}`; if (headOnly) return;
-  const s = stats(f, a, b), el = $("ph").querySelector(".st"); if (!el) return; el.classList.toggle("sel", partial());
+  const t = T(); if (!t || S.mode !== "edit") return; const f = M.flat(t), [a, b] = selR(), at = S.hov ?? (S.tip ? S.head : null), e = eles(f), hEl = e[G.lowerIdx(f.cum, at ?? S.head)];
+  $("tl-h").innerHTML = `${km(at ?? S.head)}${hEl != null ? ` · גובה ${n(Math.round(hEl))}` : ""}`; const el = $("ph").querySelector(".st"); if (!el || headOnly && at == null) return; el.classList.toggle("sel", partial());
+  if (at != null && !partial()) {                // עם סמן על הגרף: מה נשאר מהנקודה הזאת עד הסוף
+    const q = stats(f, at, f.len); el.innerHTML = `<b><small>עד הסוף</small> ${km(q.dist)}</b><span>${q.ele ? `<span>${n("↑" + Math.round(q.up))}</span><span>${n("↓" + Math.round(q.down))}</span>` : ""}<span>כ־${hm(q.h)} שע׳</span></span>`; return;
+  }
+  const s = stats(f, a, b);
   el.innerHTML = `<b>${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${s.ele ? `<span>${n("↑" + Math.round(s.up))}</span><span>${n("↓" + Math.round(s.down))}</span>` : "<span>משלים גבהים…</span>"}<span>כ־${hm(s.h)} שע׳</span></span>`;
 }
 const tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
