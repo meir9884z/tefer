@@ -1,24 +1,24 @@
 // עלייה, ייבוא קבצים, חיפוש, שכבות וחיבור הכפתורים
-import { S, P, T, $, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, editTap, addWp, poiPop, initMap, esc, n, km, M, G, ic, DB, tl } from "./core.js";
-import { openReplace, guard, bindFree, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js";
+import { S, P, T, $, setOp, zonesOn, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, editTap, addWp, poiPop, initMap, esc, n, km, M, G, ic, DB, tl } from "./core.js";
+import { openReplace, guard, bindFree, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js"; import { featLines, trailShare } from "./match.js";
 import { createMap, applyLayers, layerState, loadData } from "./mapbase.js"; import { parseFile } from "./formats.js"; import { intro } from "./intro.js";
 
 // ---------- ייבוא ----------
 export async function importFiles(files) {
   files = [...files]; if (!files.length) return; toast(`<span class="spin"></span> קורא ${files.length > 1 ? n(files.length) + " קבצים" : "את הקובץ"}…`, { ms: 60000 });
-  let p = P(), got = [], wps = 0; const bad = [], first = !p.tracks.length;
+  let p = P(), got = [], wps = 0, note = ""; const bad = [], first = !p.tracks.length;
   for (const f of files) {
     try {
       if (f.size > 60e6) throw new Error("הקובץ גדול מדי (מעל 60MB)"); const r = await parseFile(await f.arrayBuffer(), f.name || "");
       for (const t of r.tracks) { const sid = M.uid(), a = addTrack(t.name, t.segs.map(s => M.mkClip("rec", s)), p, { srcs: [sid] }); p = { ...a.p, sources: { ...a.p.sources, [sid]: { name: t.name, file: f.name, format: r.format, segs: t.segs } } }; got.push(a.t); }
-      p = { ...p, waypoints: [...p.waypoints, ...r.waypoints.map(w => ({ ...w, id: M.uid(), lock: false }))] }; wps += r.waypoints.length;
+      p = { ...p, waypoints: [...p.waypoints, ...r.waypoints.map(w => ({ ...w, id: M.uid(), lock: false }))] }; wps += r.waypoints.length; if (r.note) note = r.note;
     } catch (e) { bad.push(`${esc(f.name || "קובץ")}: ${esc(e.message || "לא נקרא")}`); console.warn(e); }
   }
   if (got.length) {
     if (first && p.name === "פרויקט חדש") p = { ...p, name: got[0].name }; p = { ...p, active: got[0].id }; if (S.mode !== "edit") closeMode(); commit(p, "פתיחת קובץ", { head: 0 }); DB.addVersion(p, "נפתח: " + got[0].name).catch(() => {});
     const go = () => fit(got.map(t => M.flat(t).pts)); S.ready ? go() : S.onReady = go;
   }
-  if (bad.length) toast(bad.join("<br>"), { err: true }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else toast("גררו את הידיות בציר כדי לקצר, או הקישו על המסלול במפה", { ms: 6500 });
+  if (bad.length) toast(bad.join("<br>"), { err: true }); else if (note) toast(esc(note), { ms: 9000 }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else toast("גררו את הידיות בציר כדי לקצר, או הקישו על המסלול במפה", { ms: 6500 });
 }
 $("file").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; await importFiles(f); };
 const pick = () => $("file").click();
@@ -62,6 +62,28 @@ function layersUI() {
 }
 const layersOpen = v => { $("layers").classList.toggle("open", v); $("layers-btn").setAttribute("aria-expanded", v); }; $("layers-btn").onclick = () => { layersUI(); layersOpen(!$("layers").classList.contains("open")); };
 $("layers").addEventListener("click", e => { const b = e.target.closest("[data-base]"); if (b) { layerState.base = b.dataset.base; applyLayers(); layersUI(); } }); $("layers").addEventListener("change", e => { layerState[e.target.dataset.l] = e.target.checked; applyLayers(); });
+
+// ---------- חוזק המסלולים, ועל מה המסלול עובר ----------
+const fade = $("fade"); let fk = null, fi = null; const others = () => P().tracks.filter(t => !t.hidden && t.id !== P().active).length;
+const pcs = v => v == null ? "…" : v > 0 && v < .01 ? n("&lt;1%") : n(Math.round(v * 100) + "%");
+function fadeUI() {
+  const t = T(), sl = (k, c, l) => `<label class="fs"><span><i style="background:${c}"></i>${l}<b class="n" data-o="${k}">${Math.round(S.op[k] * 100)}%</b></span><input type="range" min="0" max="100" step="1" value="${Math.round(S.op[k] * 100)}" data-op="${k}" aria-label="${l}"></label>`;
+  if (!t) { fade.innerHTML = '<p class="note" style="margin:0">פתחו מסלול, ואז אפשר להחליש אותו ולראות מה מתחתיו.</p>'; return; }
+  const ot = others(), pre = (a, b) => S.op.on === a && (!ot || S.op.off === b);
+  fade.innerHTML = `<div class="fh"><b>חוזק המסלולים על המפה</b><button class="rb" data-x aria-label="סגירה">${ic("x")}</button></div><div class="seg">${[["רגיל", 1, .85], ["להבליט אותו", 1, .25], ["לראות מתחת", .3, .15]].filter((x, i) => ot || i !== 1).map(([l, a, b]) => `<button data-pre="${a},${b}" aria-pressed="${pre(a, b)}">${l}</button>`).join("")}</div>${sl("on", t.color, esc(t.name))}${ot ? sl("off", "#9ca3af", ot === 1 ? "המסלול השני" : `שאר המסלולים (${ot})`) : ""}
+    <h3>${S.sel ? "על מה הקטע שנבחר עובר" : "על מה המסלול עובר"}</h3><div class="under">${[["#0b6bcb", "שביל מסומן", fi?.tr], ["#15803d", "שמורת טבע", fi?.nr], ["#dc2626", "שטח אש", fi?.mil]].map(([c, l, v]) => `<div><b>${pcs(v)}</b><span><i style="background:${c}"></i>${l}</span></div>`).join("")}</div>`;
+}
+async function fadeInfo() {
+  const t = T(); if (fade.hidden || !t) return; const f = M.flat(t), [a, b] = selR(), key = [t.id, f.len, a, b].join(); if (key === fk) return; fk = key; fi = null; const L = sub(f, a, b), len = L.reduce((q, l) => q + G.lineLen(l), 0) || 1; await new Promise(r => setTimeout(r, 60)); if (fk !== key) return;
+  const [tr, z] = await Promise.all([loadData("trails").then(featLines, () => null), zonesOn(L)]); if (fk !== key) return; const s = m => m ? Math.min(1, Math.max(0, ...m.values()) / len) : null;
+  fi = { tr: tr && L.reduce((q, l) => q + trailShare(l, G.cumLen(l), tr) * G.lineLen(l), 0) / len, nr: z && s(z.nrAll), mil: z && s(z.milAll) }; if (!fade.hidden && !fade.matches(":active")) fadeUI();
+}
+const fadeOpen = v => { fade.hidden = !v; $("fade-btn")?.setAttribute("aria-expanded", v); if (v) { layersOpen(false); hideToast(); fk = null; fadeUI(); fadeInfo(); } };
+S.onRender = () => { if (!fade.hidden) { fadeUI(); fadeInfo(); } };
+fade.addEventListener("input", e => { const k = e.target.dataset.op; if (!k) return; const v = +e.target.value; setOp({ [k]: v / 100 }); fade.querySelector(`[data-o="${k}"]`).textContent = v + "%"; fade.querySelectorAll("[data-pre]").forEach(b => b.setAttribute("aria-pressed", "false")); });
+fade.addEventListener("click", e => { if (e.target.closest("[data-x]")) return fadeOpen(false); const b = e.target.closest("[data-pre]"); if (!b) return; const [on, off] = b.dataset.pre.split(",").map(Number); setOp(others() ? { on, off } : { on }); fadeUI(); });
+document.addEventListener("click", e => { if (e.target.closest("#fade-btn")) fadeOpen(fade.hidden); else if (!fade.hidden && e.target.closest(".top, .maplibregl-popup")) fadeOpen(false); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !fade.hidden) fadeOpen(false); });
 
 // ---------- חיפוש ----------
 const q = $("q"), res = $("results"); let hits = [];

@@ -29,3 +29,10 @@ test("FIT", async () => {
 });
 test("שגיאות ברורות", async () => { for (const [s, re] of [["", /ריק/], ["<html><body>", /דף אינטרנט/], ["hello", /לא מוכר/], [G.slice(0, 300), /פגום/], [`<gpx><wpt lat="1" lon="1"/></gpx>`, /רק נקודות/]]) await assert.rejects(parse(s), e => e instanceof F.FormatError && re.test(e.message)); });
 test("KML יוצא נקרא בחזרה", async () => assert.equal((await parse(F.toKml({ name: "a", tracks: [{ name: "q", segs: [[[35, 31, 5], [35.1, 31, 6]]] }] }))).tracks[0].segs[0][1][2], 6));
+
+// דפדפן דוחה כתובת xmlns לא חוקית. כאן מדמים את הקפדנות הזו, כמו שקורה עם קבצים של עמוד ענן
+class Strict extends P { parseFromString(t, m) { if (/xmlns="[^"]* [^"]*"/.test(t)) throw new Error("bad ns"); return super.parseFromString(t, m); } }
+const AA = `<?xml version="1.0"?><gpx xmlns="Amud Anan http://amudanan.co.il/" version="1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="a b"><trk><name>Amud Anan</name><trkseg><trkpt lon="35.36" lat="31.38"/><trkpt lon="35.37" lat="31.39"/><trkpt lon="35.38" lat="31.39"/></trkseg></trk></gpx>`;
+test("עמוד ענן: שורת פתיחה לא תקנית נפתחת, והשם מגיע מהקובץ", async () => { const r = await F.parseFile(ab(AA), "טיול במדבר.gpx", { ...env, DOMParser: Strict }); assert.equal(r.tracks[0].segs[0].length, 3); assert.equal(r.tracks[0].name, "טיול במדבר"); assert.ok(!r.note); });
+test("סימן & לא תקני וקידומת לא מוצהרת", async () => { const r = await parse(AA.replace("Amud Anan</name>", "דוד & ערוגות</name>").replace("<trkseg>", "<trkseg><zz:a zz:b='1'/>"), "a.gpx"); assert.equal(r.tracks[0].name, "דוד & ערוגות"); assert.equal(r.tracks[0].segs[0].length, 3); });
+test("קובץ שנקטע: נפתח מה שיש, עם הודעה", async () => { const r = await parse(AA.slice(0, AA.indexOf('lon="35.38"') + 8), "a.gpx"); assert.equal(r.tracks[0].segs[0].length, 2); assert.match(r.note, /פגום בחלקו/); });

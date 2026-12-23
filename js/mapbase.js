@@ -177,6 +177,7 @@ export function createMap(center, zoom, onReady) {
   if (matchMedia("(pointer: coarse)").matches) map.doubleClickZoom.disable();
   map.addControl(new maplibregl.NavigationControl(), "bottom-right");
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), "bottom-right");
+  map.addControl({ onAdd() { const d = document.createElement("div"); d.className = "maplibregl-ctrl maplibregl-ctrl-group"; d.innerHTML = '<button type="button" id="fade-btn" aria-label="חוזק המסלולים על המפה" title="חוזק המסלולים על המפה" aria-expanded="false" aria-controls="fade"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17Z" fill="currentColor" stroke="none"/></svg></button>'; this.d = d; return d; }, onRemove() { this.d.remove(); } }, "bottom-right");
   map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
   map.on("style.load", () => {
 

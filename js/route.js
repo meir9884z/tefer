@@ -1,9 +1,9 @@
 // שירותי ניתוב, הצמדה וגבהים
-import { hav, lineLen, bbox, simplify, lerpPt, densify } from "./geo.js";
+import { hav, lineLen, bbox, simplify, lerpPt, densify, cumLen, nearestOn } from "./geo.js"; import { stitch, localMatch } from "./match.js";
 import { px, py } from "./terrain-core.js";
 const VH = "https://valhalla1.openstreetmap.de/", BR = "https://brouter.de/brouter";
 const net = async (url, opt = {}, ms = 15000) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { ...opt, signal: c.signal }); if (!r.ok) throw new Error("http " + r.status); return await r.json(); } finally { clearTimeout(t); } };
-const post = (path, body) => net(VH + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const post = (path, body, ms) => net(VH + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, ms);
 export function dec6(s) {
   const o = []; let i = 0, la = 0, lo = 0;
   while (i < s.length) { for (const k of [0, 1]) { let r = 0, sh = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32); const d = r & 1 ? ~(r >> 1) : r >> 1; if (k) lo += d; else la += d; } o.push([lo / 1e6, la / 1e6]); }
@@ -32,14 +32,22 @@ export async function trailRoutes(stops, alternates = 2) {
   if (!out.length) throw new RouteError("אין שביל ממופה שמחבר בין הנקודות");
   return out;
 }
-export async function matchTrail(pts) {
-  if (navigator.onLine === false) throw new RouteError("אין חיבור לרשת, ולכן אי אפשר להצמיד לשביל");
-  const s = simplify(densify(pts, 60), 4); let j;
-  try { j = await post("trace_route", { ...PED, shape: s.map(p => ({ lat: p[1], lon: p[0] })), shape_match: "map_snap", trace_options: { search_radius: 40, gps_accuracy: 12, breakage_distance: 3000 } }); }
-  catch { throw new RouteError("לא נמצא שביל ממופה שמתאים להקלטה בקטע הזה"); }
-  const l = legs(j.trip); if (l.length < 2) throw new RouteError("לא נמצא שביל ממופה שמתאים להקלטה בקטע הזה");
-  const len = lineLen(pts); if (lineLen(l) < len * .5) throw new RouteError("רק חלק קטן מההקלטה תואם לשביל ממופה, ולכן לא הצמדנו");
-  return dock(l, pts[0], pts[pts.length - 1]);
+// לכל נקודה בהקלטה: איפה היא על שביל. השירות מחזיר את ההתאמה גם כשהיא מורכבת מכמה חלקים נפרדים
+async function trace(s, radius, acc) {
+  const out = s.map(() => null), cuts = [0]; let d = 0; for (let i = 1; i < s.length; i++) { d += hav(s[i - 1], s[i]); if (d > 60000) { cuts.push(i); d = 0; } } cuts.push(s.length - 1);
+  await Promise.all(cuts.slice(1).map(async (e, k) => {
+    const a = cuts[k], q = s.slice(a, e + 1); if (q.length < 2) return; const j = await post("trace_attributes", { costing: "pedestrian", costing_options: PED.costing_options, shape: q.map(p => ({ lat: p[1], lon: p[0] })), shape_match: "map_snap", trace_options: { search_radius: radius, gps_accuracy: acc, breakage_distance: 3000 }, filters: { attributes: ["edge.begin_shape_index", "edge.end_shape_index", "matched.point", "matched.type", "matched.edge_index", "matched.begin_route_discontinuity", "matched.end_route_discontinuity", "shape"], action: "include" } }, 25000);
+    const l = dec6(j.shape || ""); if (l.length < 2) return; const L = { l, c: cumLen(l), fwd: true }, mp = j.matched_points || [];
+    mp.forEach((m, i) => { const g = j.edges?.[m.edge_index]; if (m.type === "unmatched" || !g || out[a + i]) return; const p = [m.lon, m.lat], r = nearestOn(p, l, L.c, L.c[g.begin_shape_index], L.c[g.end_shape_index]); if (r.dist > 60 || hav(p, q[i]) > radius + 25) return; out[a + i] = { p, L, pos: r.d, brk: !!(mp[i - 1]?.begin_route_discontinuity || m.end_route_discontinuity) }; });
+  }));
+  return out;
+}
+const onPct = c => c.filter(Boolean).length / c.length;
+export async function matchTrail(pts, marked = []) {
+  const D = densify(pts, 40), ix = new Map(D.map((p, i) => [p, i])), s = simplify(D, 3), idx = s.map(p => ix.get(p)); let c = null, net = true;
+  if (navigator.onLine !== false) try { c = await trace(s, 80, 30); if (onPct(c) < .5) { const w = await trace(s, 100, 50).catch(() => null); if (w && onPct(w) > onPct(c)) c = w; } } catch { c = null; }
+  if (!c) { net = false; c = s.map(() => null); } const loc = marked.length ? localMatch(s, marked) : []; c = c.map((q, i) => q || loc[i] || null);
+  return { ...stitch(D, idx, c), net };
 }
 
 // ---------- גבהים ----------

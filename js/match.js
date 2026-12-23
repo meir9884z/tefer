@@ -1,0 +1,31 @@
+// תפירת ההצמדה: כל נקודה בהקלטה קיבלה (או לא) מקום על שביל. מה שתואם עובר לשביל, ומה שאין לו שביל נשאר בדיוק כמו שהוקלט
+import { hav, nearestOn, cumLen, bbox, pointAt, lowerIdx } from "./geo.js";
+const along = (L, a, b) => {                   // הגיאומטריה של שביל בין שני מקומות עליו, לשני הכיוונים
+  const r = b < a, [x, y] = r ? [b, a] : [a, b], o = [pointAt(L.l, L.c, x)]; for (let i = lowerIdx(L.c, x) + 1; i < L.l.length && L.c[i] < y; i++) o.push(L.l[i]); o.push(pointAt(L.l, L.c, y)); if (r) o.reverse(); return o.map(p => [p[0], p[1]]);
+};
+// D = ההקלטה הצפופה, idx = אילו נקודות ממנה נבדקו, cand[i] = { p, L, pos, brk } או null. L = { l, c, fwd }
+export function stitch(D, idx, cand, minRun = 70) {
+  const cum = cumLen(D), at = i => cum[idx[i]], N = idx.length, total = cum[cum.length - 1] || 1, runs = []; let cur = null, off = [];
+  for (let i = 0; i < N; i++) {
+    const q = cand[i]; if (!q) { cur = null; continue; } let link = null;
+    if (cur) { const w = cand[i - 1], step = at(i) - at(i - 1); if (!q.brk) { if (w.L === q.L) { const d = q.pos - w.pos; if (q.L.fwd && d < 0) { if (d > -60) { q.pos = w.pos; q.p = w.p; link = []; } } else if (Math.abs(d) <= step * 3 + 150) link = along(q.L, w.pos, q.pos).slice(1); } else if (hav(w.p, q.p) <= step * 2 + 80) link = [q.p]; } }
+    if (!link) runs.push(cur = { a: i, b: i, pts: [q.p] }); else { cur.b = i; for (const p of link) cur.pts.push(p); }
+  }
+  const good = runs.filter(r => r.b > r.a && at(r.b) - at(r.a) >= Math.min(minRun, total * .5)), parts = []; let last = 0, on = 0, first = true;
+  const keep = (a, b, s, e) => { const p = D.slice(a + (s ? 0 : 1), b + (e ? 1 : 0)); if (p.length) parts.push({ snap: false, pts: p }); };
+  for (const r of good) { keep(last, idx[r.a], first, false); parts.push({ snap: true, pts: r.pts, from: D[idx[r.a]], to: D[idx[r.b]] }); on += at(r.b) - at(r.a); last = idx[r.b]; first = false; for (let i = r.a; i <= r.b; i++) off.push(hav(D[idx[i]], cand[i].p)); }
+  if (good.length) keep(last, D.length - 1, false, true);
+  return { parts, pct: Math.min(1, on / total), on, total, avg: off.length ? off.reduce((a, b) => a + b, 0) / off.length : 0, max: off.length ? off.reduce((a, b) => Math.max(a, b), 0) : 0 };
+}
+export const nearLines = (pts, lines, m) => { const b = bbox(pts, m); return lines.filter(l => { if (l.length < 2) return false; const q = bbox(l); return !(q[0] > b[2] || q[2] < b[0] || q[1] > b[3] || q[3] < b[1]); }).map(l => ({ l, c: cumLen(l) })); };
+// התאמה במכשיר עצמו, לפי השבילים המסומנים: הרצף הזול ביותר, כדי שלא נקפוץ בין שבילים שכנים
+export function localMatch(s, lines, R = 70) {
+  const L = nearLines(s, lines, R); if (!L.length) return s.map(() => null); const cols = []; let prev = [{ c: 0, q: null }];
+  s.forEach((p, i) => {
+    const step = i ? hav(s[i - 1], p) : 0, st = L.map(l => { const r = nearestOn(p, l.l, l.c); return r.dist <= R ? { p: pointAt(l.l, l.c, r.d).slice(0, 2), L: l, pos: r.d, d: r.dist } : null; }).filter(Boolean).sort((a, b) => a.d - b.d).slice(0, 6);
+    prev = [...st, null].map(q => { let best = { c: Infinity }; prev.forEach((w, k) => { const a = w.q; let t = !a && !q ? 0 : !a || !q ? 2.5 : a.L === q.L ? Math.min(6, Math.abs(Math.abs(q.pos - a.pos) - step) / 30) : 1.2 + Math.min(8, Math.max(0, hav(a.p, q.p) - step) / 15); t += w.c; if (t < best.c) best = { c: t, k }; }); return { q, k: best.k, c: best.c + (q ? q.d / 22 : 2.8) }; }); cols.push(prev);
+  });
+  const out = []; let k = prev.reduce((b, x, i) => x.c < prev[b].c ? i : b, 0); for (let i = cols.length - 1; i >= 0; i--) { out[i] = cols[i][k].q; k = cols[i][k].k; } return out;
+}
+export function trailShare(pts, cum, lines, R = 25) { const L = nearLines(pts, lines, R), len = cum[cum.length - 1]; if (!L.length || !len) return 0; const st = Math.max(40, len / 500); let on = 0, k = 0; for (let d = 0; d <= len; d += st, k++) { const p = pointAt(pts, cum, d); if (L.some(l => nearestOn(p, l.l, l.c).dist <= R)) on++; } return on / k; }
+export const featLines = fc => fc.features.flatMap(f => f.geometry?.type === "LineString" ? [f.geometry.coordinates] : f.geometry?.type === "MultiLineString" ? f.geometry.coordinates : []);

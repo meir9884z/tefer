@@ -82,7 +82,7 @@ export function initMap(map) {
   const add = (id, source, paint, extra = {}) => map.addLayer({ id, type: "line", source, layout: J, paint, ...extra });
   const act = ["get", "act"], op = ["get", "op"];
   add("orig-l", "orig", { "line-color": "#111827", "line-width": w(2, 3.5), "line-opacity": .75, "line-dasharray": [1, 1.8] });
-  add("trk-c", "trk", { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 5, 4], 15, ["case", act, 10, 7]], "line-opacity": ["*", op, .92] });
+  add("trk-c", "trk", { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 5, 4], 15, ["case", act, 10, 7]], "line-opacity": ["get", "cs"] });
   add("sel-c", "sel", { "line-color": "#ffb800", "line-width": w(8, 15) }); add("sel-w", "sel", { "line-color": "#fff", "line-width": w(4.4, 8.6) });
   const tl = { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 3, 2.2], 15, ["case", act, 6, 4]], "line-opacity": op };
   add("trk-l", "trk", tl, { filter: ["!=", ["get", "k"], "terrain"] }); add("trk-d", "trk", { ...tl, "line-dasharray": [1.4, 1.7] }, { filter: ["==", ["get", "k"], "terrain"] });
@@ -99,11 +99,18 @@ export function initMap(map) {
   S.ready = true;
 }
 function ghostLine(lines) { if (reduce()) return; setSrc("ghost", fc(lines.map(l => ls(l)))); S.map.setPaintProperty("ghost-l", "line-opacity", .55); setTimeout(() => { if (S.mode === "edit") S.map.setPaintProperty("ghost-l", "line-opacity", 0); }, 60); setTimeout(() => { if (S.mode === "edit") { setSrc("ghost", fc([])); } S.map.setPaintProperty("ghost-l", "line-opacity", .5); }, 750); }
+// ---------- חוזק המסלולים על המפה ----------
+S.op = { on: 1, off: .85, ...(() => { try { return JSON.parse(localStorage.getItem("tf_op")); } catch { return {}; } })() };
+export function setOp(o) { Object.assign(S.op, o); try { localStorage.setItem("tf_op", JSON.stringify(S.op)); } catch {} if (S.opRaf) return; S.opRaf = requestAnimationFrame(() => { S.opRaf = 0; drawTracks(); }); }
+function drawTracks() {
+  if (!S.ready) return; const p = P(), t = T(), feats = [], { on, off } = S.op, focus = partial() && S.mode === "edit";
+  for (const x of p.tracks) { if (x.hidden || S.hideEdit) continue; const a = x === t, op = a ? on * (focus ? .42 : 1) : off; for (const c of x.clips) feats.push(ls(c.pts, { c: x.color, act: a, k: c.kind, id: x.id, op, cs: op * op * .92 })); }
+  feats.sort((x, y) => x.properties.act - y.properties.act); setSrc("trk", fc(feats));
+  const m = S.map; for (const [l, v] of [["sel-l", on], ["sel-c", .25 + .75 * on], ["sel-w", on * on]]) m.setPaintProperty(l, "line-opacity", v); m.setPaintProperty("alts-l", "line-opacity", ["case", ["get", "on"], 1, .2 + off * .5]); m.setPaintProperty("alts-d", "line-opacity", ["case", ["get", "on"], 1, .2 + off * .5]); m.setPaintProperty("alts-c", "line-opacity", ["case", ["get", "on"], 1, off * off]);
+}
 const pool = { a: null, b: null }, wpM = [], gapM = [];
 export function renderMap() {
-  if (!S.ready) return; const p = P(), t = T(), feats = [], ends = [];
-  for (const x of p.tracks) { if (x.hidden || S.hideEdit) continue; const a = x === t; for (const c of x.clips) feats.push(ls(c.pts, { c: x.color, act: a, k: c.kind, id: x.id, op: a ? (partial() ? .42 : 1) : .85 })); }
-  feats.sort((x, y) => x.properties.act - y.properties.act); setSrc("trk", fc(feats));
+  if (!S.ready) return; const p = P(), t = T(), ends = []; drawTracks();
   const f = t && !t.hidden && !S.hideEdit ? M.flat(t) : null;
   if (f) { ends.push(ptf(f.pts[f.pts.length - 1], { c: "#991b1b" }), ptf(f.pts[0], { c: "#15803d" })); }
   setSrc("ends", fc(ends)); setSrc("gaps", fc(f ? f.gaps.map(g => ls([g.a, g.b])) : []));
@@ -171,7 +178,7 @@ export function render(animate) {
     }
   } else { toolKey = ""; const sc = $("pb").querySelector(".body")?.scrollTop, cs = $("pb").querySelector(".cards")?.scrollLeft, h = m.html(); $("ph").innerHTML = h.head; $("pb").innerHTML = `<div class="body" ${S.same === S.mode ? 'style="animation:none"' : ""}>${h.body}</div>`; const B = $("pb").firstChild; if (S.same === S.mode) { B.scrollTop = sc || 0; const c = B.querySelector(".cards"); if (c && cs) c.scrollLeft = cs; }
     const c0 = B.querySelector(".cards"), on = c0?.querySelector('[aria-pressed="true"]'); if (on) { const r = on.getBoundingClientRect(), q = c0.getBoundingClientRect(), dx = r.left < q.left + 16 ? r.left - q.left - 16 : r.right > q.right - 16 ? r.right - q.right + 16 : 0; if (dx) c0.scrollBy({ left: dx, behavior: S.same === S.mode ? "smooth" : "auto" }); } m.bind?.(B); }
-  S.same = S.mode; renderMap(); m?.draw?.(); S.sheet?.sync(); tick();
+  S.same = S.mode; S.onRender?.(); renderMap(); m?.draw?.(); S.sheet?.sync(); tick();
 }
 function renderChips() {
   const p = P(); $("tracks").innerHTML = (p.tracks.length ? `<button class="chipt glass fresh" data-track="new" title="מנקה את המסך. מה שפתוח עכשיו נשמר בפרויקטים שלי">${ic("page")}מסלול חדש</button>` : "") + p.tracks.map(t => `<button class="chipt glass ${t.hidden ? "off" : ""}" style="--c:${t.color}" data-track="${t.id}" aria-pressed="${t.id === p.active}"><i></i><span>${esc(t.name)}</span>${t.id === p.active ? ic("more") : ""}</button>`).join("") + (p.tracks.length ? `<button class="chipt glass" data-track="+" aria-label="הוספת מסלול">${ic("plus")}הוספה</button>` : "");
@@ -214,9 +221,9 @@ export function addWp(p, name = "נקודה", lock = false) { const w = { id: M.
 
 // ---------- שטחי אש ושמורות לאורך קו ----------
 export async function zonesOn(lines) {
-  const z = await loadData("zones").catch(() => null); if (!z) return null; const out = { mil: new Map(), nr: new Map() };
-  for (const l of lines) { const cum = G.cumLen(l), L = cum[cum.length - 1], st = Math.max(40, L / 400), S0 = []; for (let d = 0; d <= L; d += st) S0.push(G.pointAt(l, cum, d)); const b = G.bbox(l);
-    for (const f of z.features) { const bb = f.bb ||= G.bbox((f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates).flatMap(q => q[0])); if (bb[0] > b[2] || bb[2] < b[0] || bb[1] > b[3] || bb[3] < b[1]) continue; const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates; let k = 0; for (const p of S0) if (polys.some(q => G.inPoly(p, q))) k++; if (k) { const m = f.properties.k === "mil" ? out.mil : out.nr, nm = f.properties.name || (f.properties.k === "mil" ? "שטח אש" : "שמורת טבע"); m.set(nm, (m.get(nm) || 0) + k * st); } } }
+  const z = await loadData("zones").catch(() => null); if (!z) return null; const out = { mil: new Map(), nr: new Map(), milAll: new Map([["", 0]]), nrAll: new Map([["", 0]]) };
+  for (const l of lines) { const cum = G.cumLen(l), L = cum[cum.length - 1], st = Math.max(40, L / 400), S0 = []; for (let d = 0; d <= L; d += st) S0.push(G.pointAt(l, cum, d)); const b = G.bbox(l), hits = { mil: new Set(), nr: new Set() };
+    for (const f of z.features) { const bb = f.bb ||= G.bbox((f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates).flatMap(q => q[0])); if (bb[0] > b[2] || bb[2] < b[0] || bb[1] > b[3] || bb[3] < b[1]) continue; const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates; let k = 0; S0.forEach((p, i) => { if (polys.some(q => G.inPoly(p, q))) { k++; hits[f.properties.k === "mil" ? "mil" : "nr"].add(i); } }); if (k) { const m = f.properties.k === "mil" ? out.mil : out.nr, nm = f.properties.name || (f.properties.k === "mil" ? "שטח אש" : "שמורת טבע"); m.set(nm, (m.get(nm) || 0) + k * st); } } for (const k of ["mil", "nr"]) out[k + "All"].set("", out[k + "All"].get("") + hits[k].size / S0.length * L); }
   return out;
 }
 export { M, G, ic, DB };

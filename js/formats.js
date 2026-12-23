@@ -8,11 +8,21 @@ const time = s => { const t = s ? Date.parse(s) : NaN; return isFinite(t) ? t : 
 const okPt = p => p[0] != null && p[1] != null && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 export class FormatError extends Error {}
 
-function parseXml(text, P) {
-  const clean = text.replace(/^\uFEFF/, "").replace(/^[^<]+/, "");
-  let doc; try { doc = new P().parseFromString(clean, "application/xml"); } catch { throw new FormatError("הקובץ פגום ולא ניתן לקרוא אותו"); }
-  if (!doc?.documentElement || all(doc, "parsererror").length || doc.documentElement.localName === "parsererror") throw new FormatError("הקובץ פגום או נקטע באמצע ההורדה");
-  return doc.documentElement;
+function tryXml(text, P) { let doc; try { doc = new P().parseFromString(text, "application/xml"); } catch { return null; } const r = doc?.documentElement; return !r || r.localName === "parsererror" || all(r, "parsererror").length ? null : r; }
+// תוכנות כותבות לפעמים XML לא תקני (עמוד ענן, למשל, כותב כתובת לא חוקית בשורה הראשונה). מתקנים את המעטפת, לא את הנקודות
+function mend(t) {
+  t = t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&(?!#\d+;|#x[\da-f]+;|(?:amp|lt|gt|quot|apos);)/gi, "&amp;").replace(/\sxmlns\s*=\s*("[^"]*"|'[^']*')/g, "").replace(/\sxmlns:([\w.-]+)\s*=\s*("[^"]*"|'[^']*')/g, "").replace(/\sxsi:schemaLocation\s*=\s*("[^"]*"|'[^']*')/g, "");
+  const px = new Set([...t.matchAll(/<\/?([\w.-]+):[\w.-]+/g), ...t.matchAll(/\s([\w.-]+):[\w.-]+\s*=\s*["']/g)].map(m => m[1])); px.delete("xml"); return t.replace(/<([A-Za-z][\w.:-]*)/, m => m + [...px].map(p => ` xmlns:${p}="urn:${p}"`).join(""));
+}
+function parseXml(text, P) { const clean = text.replace(/^\uFEFF/, "").replace(/^[^<]+/, ""); return tryXml(clean, P) || tryXml(mend(clean), P); }
+// מוצא אחרון: קובץ שנקטע באמצע. אוספים את כל הנקודות השלמות שיש בו
+function salvage(t) {
+  const tracks = [], waypoints = [], V = (b, k) => new RegExp(`<${k}>\\s*(?:<!\\[CDATA\\[)?([^<\\]]*)`, "i").exec(b)?.[1].trim() || "", A = (b, k) => num(new RegExp(`\\b${k}\\s*=\\s*["']([^"']+)`, "i").exec(b)?.[1]); let segs = [], cur = [], name = "";
+  const flush = () => { if (cur.length > 1) segs.push(cur); cur = []; }, done = () => { flush(); if (segs.length) tracks.push({ name, segs }); segs = []; name = ""; };
+  for (const m of t.matchAll(/<(trkpt|rtept|wpt)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>|>(?=[\s\S]{0,400}$))|<(trk|rte|trkseg)\b[^>]*>(?:\s*<name>([^<]*))?/gi)) {
+    if (m[4]) { if (/^trkseg$/i.test(m[4])) flush(); else { done(); name = (m[5] || "").trim(); } continue; } const b = m[3] || "", p = [A(m[2], "lon"), A(m[2], "lat"), num(V(b, "ele")), time(V(b, "time"))]; if (!okPt(p)) continue; if (/^wpt$/i.test(m[1])) waypoints.push({ p: p.slice(0, 3), name: V(b, "name") || "נקודה", desc: V(b, "desc") }); else cur.push(p);
+  }
+  done(); return { tracks, waypoints };
 }
 function readGpx(root, env) {
   const tracks = [], waypoints = [], ser = env.XMLSerializer ? new env.XMLSerializer() : null;
@@ -135,12 +145,14 @@ export async function parseFile(buf, fname = "", env = globalThis) {
     if (s[0] === "{" || s[0] === "[") { let j; try { j = JSON.parse(s); } catch { throw new FormatError("קובץ ה־GeoJSON פגום"); } r = readGeoJson(j); format = "GeoJSON"; }
     else if (s.includes("<")) {
       if (/<html/i.test(s.slice(0, 600))) throw new FormatError("זה דף אינטרנט ולא קובץ מסלול. נסו להוריד שוב את הקובץ עצמו");
-      const root = parseXml(t, env.DOMParser), k = root.localName;
+      const root = parseXml(t, env.DOMParser), k = root?.localName;
+      if (!root) { r = salvage(t); format = "GPX"; if (!r.tracks.length) throw new FormatError("הקובץ פגום, ולא נמצאו בו נקודות של מסלול"); r.note = `הקובץ פגום בחלקו. נפתחו ${r.tracks.reduce((a, t) => a + t.segs.reduce((b, s) => b + s.length, 0), 0)} הנקודות שנמצאו בו. בדקו שהסוף לא חסר`; }
       if (k === "gpx") [r, format] = [readGpx(root, env), "GPX"]; else if (k === "kml") [r, format] = [readKml(root), "KML"]; else if (k === "TrainingCenterDatabase") [r, format] = [readTcx(root), "TCX"];
     }
   }
   if (!r) throw new FormatError("הפורמט לא מוכר. אפשר לפתוח GPX, KML, KMZ, TCX, FIT ו־GeoJSON");
   if (!r.tracks.length) throw new FormatError(r.waypoints.length ? "בקובץ יש רק נקודות ואין בו קו מסלול" : "לא נמצא מסלול בקובץ");
+  if (base) r.tracks.forEach(t => { if (/^(amud ?anan|עמוד ענן|track ?\d*|untitled|unnamed|new track|.)$/i.test(t.name)) t.name = ""; });   // שם כללי של התוכנה פחות מועיל משם הקובץ
   r.tracks.forEach((t, i) => t.name = t.name || (r.tracks.length > 1 ? `${base || "מסלול"} ${i + 1}` : base || r.name || "מסלול"));
   return { ...r, format };
 }

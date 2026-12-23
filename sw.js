@@ -1,6 +1,6 @@
 // פתיחה בלי קליטה, וקבלת קבצים מתפריט השיתוף של אנדרואיד
-const V = "tefer-v3", TILES = "tefer-tiles", MAX = 1500;
-const CORE = ["./", "index.html", "app.css", "manifest.webmanifest", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/maplibre-contour.js", "vendor/rtl-text.js", "img/icon-192.png", ...["pick", "join", "draw", "short", "share"].map(n => `img/intro/${n}.jpg`), ...["app", "core", "modes", "model", "geo", "formats", "smart", "route", "store", "timeline", "icons", "intro", "mapbase", "mvt", "terrain-core", "terrain-worker", "teach", "sheet"].map(n => `js/${n}.js`)];
+const V = "tefer-v4", TILES = "tefer-tiles", MAX = 1500;
+const CORE = ["./", "index.html", "app.css", "manifest.webmanifest", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/maplibre-contour.js", "vendor/rtl-text.js", "img/icon-192.png", ...["pick", "join", "draw", "short", "share"].map(n => `img/intro/${n}.jpg`), ...["app", "core", "modes", "model", "geo", "formats", "smart", "route", "store", "timeline", "icons", "intro", "mapbase", "mvt", "terrain-core", "terrain-worker", "teach", "sheet", "match"].map(n => `js/${n}.js`)];
 addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(CORE)).then(() => skipWaiting())));
 addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => /^tefer-v/.test(x) && x !== V).map(x => caches.delete(x)))).then(() => clients.claim())));
 const HOSTS = ["tiles.openfreemap.org", "s3.amazonaws.com", "israelhiking.osm.org.il", "tile.opentopomap.org", "server.arcgisonline.com", "fonts.gstatic.com", "fonts.googleapis.com"]; let puts = 0;

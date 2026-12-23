@@ -1,7 +1,7 @@
 // החלוניות: חיבור, שרטוט, הצמדה, צירוף, קיצור, ניקוי, השוואה, פרטים, שיתוף, פרויקטים
 import { learn } from "./teach.js"; import { S, P, T, $, modes, commit, withTrack, dropTrack, addTrack, quiet, setMode, closeMode, head, toast, hideToast, render, stats, eles, eleOf, fillEle, sub, selR, partial, fit, setSrc, fc, ls, ptf, mark, overlay, origLines, zonesOn, activate, save, undo, esc, n, km, hm, mt, M, G, ic, DB } from "./core.js";
 import { trailRoutes, matchTrail, withElevation, terrainRoutes, analyzeLines, MAX_TERRAIN } from "./route.js";
-import * as SM from "./smart.js"; import { spark } from "./timeline.js"; import { loadData } from "./mapbase.js"; import * as F from "./formats.js";
+import * as SM from "./smart.js"; import { featLines } from "./match.js"; import { spark } from "./timeline.js"; import { loadData } from "./mapbase.js"; import * as F from "./formats.js";
 const sw = (id, on, label, small = "", dis = false) => `<label class="row"><span>${label}${small ? `<small>${small}</small>` : ""}</span><input type="checkbox" class="sw" data-sw="${id}" ${on ? "checked" : ""} ${dis ? "disabled" : ""}></label>`;
 const spin = '<span class="spin"></span>', busy = t => `<p class="note">${spin} ${t}</p>`;
 const flatOf = pts => M.flat({ clips: [{ pts }] });
@@ -138,18 +138,24 @@ export function bindFree(el) {                 // ציור חופשי באצבע
 let H = null;
 modes.match = {
   async enter() {
-    const t = T(), f = M.flat(t), [a, b] = selR(), l = sub(f, a, b); H = { t, a, b, src: l, st: "wait" }; const my = H; fit(l);
-    if (l.length > 1) { H.st = "err"; H.msg = "יש פער בתוך הקטע. חברו אותו קודם, או בחרו קטע רציף."; return; }
-    try { const r = await matchTrail(l[0]); if (H !== my) return; const pts = await withElevation(r.line, l[0][0], l[0].at(-1)); if (H !== my) return; const c = G.cumLen(pts); H.pts = pts; H.dev = SM.deviation(G.densify(l[0], 30), pts, c); H.st = "ok"; } catch (e) { if (H !== my) return; H.st = "err"; H.msg = e.message; } render();
+    const t = T(), f = M.flat(t), [a, b] = selR(), src = sub(f, a, b); H = { t, src, st: "wait" }; const my = H; fit(src);
+    try {
+      const mk = await loadData("trails").then(featLines, () => []), R = await Promise.all(src.map(l => matchTrail(l, mk))); if (H !== my) return; const tot = R.reduce((q, r) => q + r.total, 0) || 1; H.pct = R.reduce((q, r) => q + r.on, 0) / tot; H.net = R.every(r => r.net);
+      if (H.pct < .005) { H.st = "none"; return render(); }
+      await Promise.all(R.flatMap(r => r.parts.filter(p => p.snap).map(async p => { p.pts = await withElevation(p.pts, p.from, p.to).catch(() => p.pts.map(q => [q[0], q[1], null, null])); }))); if (H !== my) return;
+      let d = a; H.jobs = R.map((r, i) => { const L = G.lineLen(src[i]), j = { a: d, b: d + L, parts: r.parts, pts: r.parts.flatMap(p => p.pts.map(q => [q[0], q[1], q[2] ?? null, null])) }; d += L; return j; }).filter(j => j.parts.length); H.avg = R.reduce((q, r) => q + r.avg * r.on, 0) / (H.pct * tot); H.max = Math.max(...R.map(r => r.max)); H.off = tot * (1 - H.pct); H.st = "ok";
+    } catch (e) { if (H !== my) return; console.warn(e); H.st = "err"; } render();
   },
   leave() { H = null; },
   html() {
-    if (H.st === "wait") return { head: head("הצמדה לשביל", partial() ? "רק הקטע שנבחר" : "כל המסלול"), body: busy("משווה את ההקלטה לשבילים הממופים…") }; if (H.st === "err") return { head: head("הצמדה לשביל"), body: `<div class="warn">${esc(H.msg)}</div>` };
-    const s = lineStats(H.src[0]), r = lineStats(H.pts);
-    return { head: head("הצמדה לשביל", "ההקלטה המקורית נשמרת ואפשר לחזור אליה", { ok: "הצמדה" }), body: `<table class="tbl"><tr><th></th><th>הקלטה</th><th>אחרי הצמדה</th></tr><tr><td>מרחק</td><td>${km(s.dist)}</td><td>${km(r.dist)}</td></tr><tr><td>עלייה</td><td>${mt(s.up)}</td><td>${mt(r.up)}</td></tr><tr><td>סטייה מההקלטה</td><td></td><td>ממוצע ${mt(H.dev.avg)}, עד ${mt(H.dev.max)}</td></tr></table>${H.dev.max > 60 ? `<div class="warn">יש מקום שבו השביל רחוק ${mt(H.dev.max)} מההקלטה. ייתכן שהלכתם בדרך שלא ממופה. בדקו במפה לפני שמאשרים.</div>` : ""}<p class="note">הקו הכחול הוא השביל הממופה. ההקלטה שלכם מתחתיו.</p>` };
+    if (H.st === "wait") return { head: head("הצמדה לשביל", partial() ? "רק הקטע שנבחר" : "כל המסלול"), body: busy("משווה את ההקלטה לשבילים הממופים…") }; if (H.st === "err") return { head: head("הצמדה לשביל"), body: `<div class="warn">ההצמדה לא הושלמה. בדקו את החיבור ונסו שוב.</div><div class="btns"><button class="btn" data-act="again">לנסות שוב</button></div>` };
+    if (H.st === "none") return { head: head("הצמדה לשביל"), body: `<div class="warn">${H.net ? "לא נמצא שום שביל ממופה עד 100 מ׳ מהמסלול, ולכן אין למה להצמיד." : "שירות השבילים לא זמין כרגע, ובמפה השמורה במכשיר אין כאן שביל מסומן."}</div>${H.net ? "" : '<div class="btns"><button class="btn" data-act="again">לנסות שוב</button></div>'}` };
+    const low = H.pct < .35, pc = n(Math.max(1, Math.round(H.pct * 100)) + "%"), len = P => P.reduce((q, l) => q + G.lineLen(l), 0);
+    return { head: head("הצמדה לשביל", "ההקלטה המקורית נשמרת ואפשר לחזור אליה", { ok: low ? "" : "הצמדה" }), body: `${low ? `<div class="warn">רק חלק קטן מההקלטה (${pc}) תואם לשביל ממופה. להצמיד בכל זאת? השאר יישאר כמו שהוקלט.</div><button class="primary" style="margin:8px 0" data-act="ok">${ic("magnet")}להצמיד בכל זאת</button>` : ""}<div class="split-bar" aria-hidden="true"><i style="width:${H.pct * 100}%"></i></div><div class="keys"><span><i style="background:${COL.trail}"></i>${pc} יוצמדו לשביל</span>${H.off > 30 ? `<span><i class="dash"></i>${km(H.off)} בלי שביל ממופה, נשארים כמו בהקלטה</span>` : ""}</div>
+      <table class="tbl" style="margin-top:4px"><tr><td>מרחק</td><td>${km(len(H.src))} ← ${km(len(H.jobs.map(j => j.pts)))}</td></tr><tr><td>כמה הקו זז</td><td>ממוצע ${mt(H.avg)}, עד ${mt(H.max)}</td></tr></table>${H.net ? "" : '<p class="note">שירות השבילים לא זמין כרגע. ההצמדה היא רק לשבילים מסומנים שבמפה.</p>'}` };
   },
-  draw() { if (H.pts) setSrc("alts", fc([ls(H.pts, { c: COL.trail, on: true, dash: false })])); },
-  acts: { ok() { const { t, a, b, pts } = H; commit(withTrack(M.replaceRange(t, a, b, M.mkClip("match", pts))), "הצמדה לשביל", { msg: "הוצמד לשביל" }); closeMode(); } },
+  draw() { if (H.jobs) setSrc("alts", fc(H.jobs.flatMap(j => j.parts.filter(p => p.pts.length > 1).map(p => ls(p.pts, { c: p.snap ? COL.trail : "#ea580c", on: true, dash: !p.snap }))))); },
+  acts: { again() { modes.match.enter(); render(); }, ok() { let t = H.t; for (const j of H.jobs.slice().reverse()) t = M.replaceRange(t, j.a, j.b, M.mkClip("match", j.pts)); const p = Math.max(1, Math.round(H.pct * 100)); commit(withTrack(t), "הצמדה לשביל", { msg: H.pct > .97 ? "המסלול הוצמד לשביל" : `${n(p + "%")} מהמסלול הוצמדו לשביל` }); closeMode(); } },
 };
 
 // ================= חיבור מסלולים =================

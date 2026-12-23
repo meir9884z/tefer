@@ -105,6 +105,16 @@ body.tall .hint { bottom: auto; top: calc(112px + env(safe-area-inset-top)); }
 .fine { position: absolute; z-index: 6; left: 50%; bottom: calc(var(--panel-h) + 18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--saf); color: var(--ink); font-weight: 700; font-size: 13px; border-radius: 999px; padding: 6px 14px; opacity: 0; transition: opacity .15s; pointer-events: none; } .fine.on { opacity: 1; }
 #drop { position: fixed; inset: 12px; z-index: 50; border: 3px dashed var(--accent); border-radius: 24px; background: rgba(251,234,241,.88); display: grid; place-items: center; font-size: 22px; font-weight: 700; color: var(--accent); pointer-events: none; }
 
+/* חוזק המסלולים */
+.fade { position: absolute; z-index: 7; right: 60px; bottom: calc(var(--panel-h) + 20px + env(safe-area-inset-bottom)); width: min(330px, calc(100% - 76px)); border-radius: 18px; padding: 12px 14px; background: rgba(255,255,255,.93); animation: swap .16s ease-out; }
+.fade .fh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; } .fade .fh b { font-size: 15px; font-weight: 700; } .fade .fh .rb { width: 36px; height: 36px; }
+.fade .fs { display: block; margin-top: 9px; } .fade .fs span { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 500; } .fade i { width: 9px; height: 9px; border-radius: 50%; flex: none; } .fade .fs b { margin-right: auto; font-weight: 600; } .fade input[type=range] { height: 32px; display: block; }
+.fade h3 { margin: 5px 0; font-size: 12px; font-weight: 500; color: var(--muted); } .under { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .under > div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px 9px; } .under b { font-size: 16px; font-weight: 700; } .under span { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 899px) { .fade { right: 8px; left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; border-radius: 22px; background: rgba(255,255,255,.97); } }
+#fade-btn { display: grid; place-items: center; } #fade-btn svg.i { width: 21px; height: 21px; } #fade-btn[aria-expanded="true"] { background: var(--ink); color: #fff; }
+.split-bar { height: 7px; border-radius: 4px; overflow: hidden; background: repeating-linear-gradient(90deg, #ea580c 0 7px, #fbd9c3 7px 12px); margin: 4px 0 7px; } .split-bar i { display: block; height: 100%; background: #0b6bcb; }
+.keys { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 13px; } .keys span { display: inline-flex; align-items: center; gap: 6px; } .keys > span > i { width: 16px; height: 4px; border-radius: 2px; } .keys i.dash { background: repeating-linear-gradient(90deg, #ea580c 0 5px, transparent 5px 8px); }
+
 /* מסך הפתיחה */
 #intro { position: fixed; inset: 0; z-index: 60; background: #fbfaf6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: calc(12px + env(safe-area-inset-top)) 18px calc(12px + env(safe-area-inset-bottom)); overflow: hidden auto; transition: opacity .3s; } #intro.bye { opacity: 0; pointer-events: none; }
 .in { width: min(440px, 100%); } .in-h { display: flex; align-items: center; gap: 10px; } .in-h img { width: 36px; height: 36px; border-radius: 10px; } .in-h b { font-size: 19px; font-weight: 800; flex: 1; } .in-h button { border: 0; background: rgba(120,120,128,.14); color: #4b5563; font-size: 14px; min-height: 40px; padding: 0 16px; border-radius: 999px; }
@@ -137,3 +147,6 @@ body.tall .hint { bottom: auto; top: calc(112px + env(safe-area-inset-top)); }
 .body { scrollbar-width: none; } .body::-webkit-scrollbar { display: none; }
 .st[role] { cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 @media (min-width: 1140px) { .panel { max-width: 1100px; } }
+body.tall .fade { display: none; }
+.fade .under b .n { display: inline; font-size: 16px; color: var(--ink); }
+@media (max-width: 899px) { body:has(#fade:not([hidden])) .maplibregl-ctrl-bottom-right, body:has(#fade:not([hidden])) .maplibregl-ctrl-bottom-left { bottom: calc(300px + env(safe-area-inset-bottom)); } }
