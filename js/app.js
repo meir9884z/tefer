@@ -1,6 +1,6 @@
 // עלייה, ייבוא קבצים, חיפוש, שכבות וחיבור הכפתורים
 import { S, P, T, $, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, editTap, addWp, poiPop, initMap, esc, n, km, M, G, ic, DB, tl } from "./core.js";
-import { openReplace, guard, bindFree, openProject } from "./modes.js";
+import { openReplace, guard, bindFree, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js";
 import { createMap, applyLayers, layerState, loadData } from "./mapbase.js"; import { parseFile } from "./formats.js"; import { intro } from "./intro.js";
 
 // ---------- ייבוא ----------
@@ -51,7 +51,7 @@ const acts = {
 $("panel").addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; const a = b.dataset.act; (S.mode !== "edit" && modes[S.mode].acts?.[a] || acts[a])?.(b); });
 $("panel").addEventListener("change", e => { const k = e.target.dataset?.sw; if (k) { modes[S.mode].sw?.[k]?.(e.target.checked); render(); } });
 $("panel").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input.inp")) e.target.blur(); if ((e.key === "Enter" || e.key === " ") && e.target.matches(".clip,.st")) { e.preventDefault(); e.target.click(); } });
-$("tracks").addEventListener("click", e => { const b = e.target.closest("[data-track]"); if (!b) return; const id = b.dataset.track; if (id === "+") return pick(); if (S.mode !== "edit") closeMode(); if (id === P().active) setMode("track"); else { if (P().tracks.find(t => t.id === id).hidden) quiet(withTrack({ ...P().tracks.find(t => t.id === id), hidden: false })); activate(id); fit([M.flat(T()).pts]); } });
+$("tracks").addEventListener("click", e => { const b = e.target.closest("[data-track]"); if (!b) return; const id = b.dataset.track; if (id === "+") return pick(); if (id === "new") return freshStart(); if (S.mode !== "edit") closeMode(); if (id === P().active) setMode("track"); else { if (P().tracks.find(t => t.id === id).hidden) quiet(withTrack({ ...P().tracks.find(t => t.id === id), hidden: false })); activate(id); fit([M.flat(T()).pts]); } });
 addEventListener("keydown", e => { if (e.target.matches("input")) return; const z = (e.metaKey || e.ctrlKey) && e.code === "KeyZ"; if (z) { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (e.key === "Escape") { if (S.mode !== "edit") closeMode(); else if (S.sel || S.pick != null) acts.unsel(); } else if ((e.key === "Delete" || e.key === "Backspace") && S.mode === "edit" && S.sel) acts.del(); else if (e.code === "KeyS" && !e.metaKey && !e.ctrlKey && S.mode === "edit" && T()) acts.split(); });
 
 // ---------- שכבות ----------
@@ -89,9 +89,10 @@ map.on("click", e => { if (S.lp && Date.now() - S.lp < 700) return; if (S.mode =
 map.on("contextmenu", e => hold(e.lngLat)); const hold = ll => { if (S.mode !== "edit" || Date.now() - (S.lp || 0) < 900) return; S.lp = Date.now(); try { navigator.vibrate?.(12); } catch {} addWp([+ll.lng.toFixed(6), +ll.lat.toFixed(6)], "נקודה חדשה", true); };
 { let t = 0, p = null; const c = map.getCanvas(); c.addEventListener("touchstart", e => { clearTimeout(t); if (e.touches.length > 1) return; const r = c.getBoundingClientRect(); p = [e.touches[0].clientX - r.left, e.touches[0].clientY - r.top]; t = setTimeout(() => hold(map.unproject(p)), 560); }, { passive: true }); c.addEventListener("touchmove", e => { const r = c.getBoundingClientRect(); if (p && Math.hypot(e.touches[0].clientX - r.left - p[0], e.touches[0].clientY - r.top - p[1]) > 9) clearTimeout(t); }, { passive: true }); for (const k of ["touchend", "touchcancel"]) c.addEventListener(k, () => clearTimeout(t)); }
 addEventListener("pagehide", () => save(true)); document.addEventListener("visibilitychange", () => { if (document.hidden) save(true); });
-S.intro = () => intro({ open: pick, demo });
-if (new URLSearchParams(location.search).has("inbox")) { history.replaceState(null, "", "./"); try { const c = await caches.open("tefer-inbox"), ks = await c.keys(), fs = []; for (const k of ks) { const r = await c.match(k); fs.push(new File([await r.blob()], decodeURIComponent(r.headers.get("x-name") || "file"))); await c.delete(k); } localStorage.setItem("tf_seen", 1); await importFiles(fs); } catch (e) { console.warn(e); } }
-else if (!localStorage.getItem("tf_seen") && !P().tracks.length) S.intro();
+S.intro = () => intro({ open: pick, demo, done: tick });
+const DEMO = [[35.1115, 31.75], [35.1399, 31.7779]];
+if (new URLSearchParams(location.search).has("inbox")) { history.replaceState(null, "", "./"); try { const c = await caches.open("tefer-inbox"), ks = await c.keys(), fs = []; for (const k of ks) { const r = await c.match(k); fs.push(new File([await r.blob()], decodeURIComponent(r.headers.get("x-name") || "file"))); await c.delete(k); } localStorage.setItem("tf_seen2", 1); await importFiles(fs); } catch (e) { console.warn(e); } }
+else if (!localStorage.getItem("tf_seen2")) { S.intro(); if (!P().tracks.length) S.onReady = () => map.fitBounds(DEMO, { padding: 50, duration: 0 }); }
 window.launchQueue?.setConsumer(async l => { if (l.files?.length) { S.closeIntro?.(); importFiles(await Promise.all(l.files.map(f => f.getFile()))); } });
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
 navigator.storage?.persist?.().catch(() => {});

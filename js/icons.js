@@ -1,4 +1,5 @@
 const P = {
+  page: '<path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M12 11v6M9 14h6"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h10"/>', layers: '<path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   undo: '<path d="M9 7 4.5 11.5 9 16"/><path d="M5 11.5h9a5 5 0 0 1 0 10h-3"/>', redo: '<path d="m15 7 4.5 4.5L15 16"/><path d="M19 11.5h-9a5 5 0 0 0 0 10h3"/>', share: '<path d="M12 15V3.5m0 0L8 7.5m4-4 4 4M7 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/>', down: '<path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14"/>',
   split: '<path d="M12 3v18" stroke-dasharray="2.5 3"/><path d="M8 7H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h3M16 7h3a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-3"/>', trim: '<path d="M7 5H5v14h2M17 5h2v14h-2"/><path d="M8 14c2 0 2.5-5 4-5s2 5 4 5"/>', del: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>',

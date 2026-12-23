@@ -1,6 +1,7 @@
 // ליבת הממשק: מצב, ציור על המפה, ציר העריכה וכלי הבסיס
 import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
 import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData } from "./mapbase.js";
+import { lesson, learn, tick, hop, hopValue } from "./teach.js"; import { sheet } from "./sheet.js";
 export const $ = id => document.getElementById(id);
 export const S = { h: null, sel: null, head: 0, pick: null, cands: null, mode: "edit", board: null, pace: +(localStorage.getItem("tf_pace") || 1), map: null, ready: false, showOrig: false, hideEdit: false };
 export const P = () => S.h.now, T = () => P().tracks.find(t => t.id === P().active) || null;
@@ -49,7 +50,7 @@ export const hideToast = () => { clearTimeout(ht); $("hint").classList.remove("s
 
 // ---------- שינוי מצב ----------
 let st = 0, edits = 0;
-export function save(now) { clearTimeout(st); const go = () => { const { past, next } = S.h; return DB.saveProject(P(), { past: past.slice(-20), next: next.slice(-10) }).then(() => localStorage.setItem("tf_last", P().id)).catch(() => { if (!save.told) { save.told = true; toast("השמירה האוטומטית לא עובדת בדפדפן הזה (אולי גלישה פרטית). הורידו את הקובץ לפני שסוגרים", { err: true }); } }); }; if (now) return go(); st = setTimeout(go, 500); }
+export function save(now) { clearTimeout(st); const go = () => { const { past, next } = S.h; return DB.saveProject(P(), { past: past.slice(-20), next: next.slice(-10) }).then(() => { localStorage.setItem("tf_last", P().id); return true; }).catch(() => { if (!save.told) { save.told = true; toast("השמירה האוטומטית לא עובדת בדפדפן הזה (אולי גלישה פרטית). הורידו את הקובץ לפני שסוגרים", { err: true }); } return false; }); }; if (now) return go(); st = setTimeout(go, 500); }
 export function commit(p, label, { msg, ghost, sel = null, head } = {}) {
   S.h.push(p, label); S.sel = sel; S.pick = S.cands = null; const t = T(); S.head = Math.min(head ?? S.head, t ? M.flat(t).len : 0);
   if (ghost) ghostLine(ghost); if (++edits % 12 === 0) DB.addVersion(p, "גיבוי אוטומטי").catch(() => {});
@@ -66,7 +67,7 @@ export function activate(id) { if (P().active === id) return; quiet({ ...P(), ac
 
 // ---------- מצבים (חלוניות) ----------
 export function setMode(name, data) {
-  modes[S.mode]?.leave?.(); clearOverlays(); if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; modes[name].enter?.(data); render();
+  modes[S.mode]?.leave?.(); clearOverlays(); if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; S.sheet?.set("open", true); modes[name].enter?.(data); render();
 }
 export const closeMode = () => setMode("edit");
 export const head = (title, sub = "", { ok, okDis, back = true } = {}) => `${back ? `<button class="rb" data-act="close" aria-label="סגירה">${ic("x")}</button>` : ""}<div class="ttl">${title}${sub ? `<small>${sub}</small>` : ""}</div>${ok ? `<button class="pillb" data-act="ok" ${okDis ? "disabled" : ""}>${ic("check")}${ok}</button>` : ""}`;
@@ -110,7 +111,7 @@ export function renderMap() {
   gapM.forEach(m => m.remove()); gapM.length = 0;
   if (f && S.mode === "edit") for (const g of f.gaps.slice(0, 8)) { const b = document.createElement("button"); b.className = "gapb"; b.innerHTML = ic("join") + "חיבור"; b.setAttribute("aria-label", `חיבור פער של ${Math.round(g.len)} מטר`); b.onclick = e => { e.stopPropagation(); modes.connect.gap(g); }; gapM.push(new maplibregl.Marker({ element: b }).setLngLat([(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2]).addTo(S.map)); }
   wpM.forEach(m => m.remove()); wpM.length = 0;
-  for (const w of p.waypoints) { const b = document.createElement("button"); b.className = "wpm" + (w.lock ? " lock" : ""); b.title = w.name; b.setAttribute("aria-label", w.name + (w.lock ? ", נקודת חובה" : "")); b.onclick = e => { e.stopPropagation(); setMode("wp", { w }); }; wpM.push(new maplibregl.Marker({ element: b, anchor: "bottom" }).setLngLat(w.p).addTo(S.map)); }
+  for (const w of p.waypoints) { const b = document.createElement("button"); b.className = "wpm" + (w.lock ? " lock" : ""); b.title = w.name; b.setAttribute("aria-label", w.name + (w.lock ? ", נקודת חובה" : "")); b.onclick = e => { e.stopPropagation(); if (S.mode !== "edit" && S.mode !== "wp") return modes[S.mode].tap?.({ lng: w.p[0], lat: w.p[1] }, S.map.project([w.p[0], w.p[1]])); setMode("wp", { w }); }; wpM.push(new maplibregl.Marker({ element: b, anchor: "bottom" }).setLngLat(w.p).addTo(S.map)); }
   drawSel(); drawHead();
 }
 export const origLines = t => { const ids = new Set(t.srcs || []); return Object.entries(P().sources).filter(([id]) => ids.has(id)).flatMap(([, s]) => s.segs); };
@@ -125,7 +126,7 @@ function drawSel() {
     else if (S.dragM !== k) pool[k].setLngLat([q[0], q[1]]);
   }
 }
-function dragHandle(k, m) {                    // הידית נשארת על המסלול, וממשיכה באותו מעבר גם כשהמסלול חוצה את עצמו
+function dragHandle(k, m) { learn("hands");                    // הידית נשארת על המסלול, וממשיכה באותו מעבר גם כשהמסלול חוצה את עצמו
   S.dragM = k; const f = M.flat(T()), ll = m.getLngLat(), cur = S.sel ? S.sel[k] : S.pick, win = Math.max(300, f.len * .06), p = [ll.lng, ll.lat];
   let q = G.nearestOn(p, f.pts, f.cum, cur - win, cur + win); const all = G.nearestOn(p, f.pts, f.cum); if (q.dist > all.dist * 3 + 60) q = all;
   if (S.sel) { let { a, b } = S.sel; if (k === "a") a = Math.min(q.d, b - 5); else b = Math.max(q.d, a + 5); S.sel = { a: Math.max(0, a), b: Math.min(f.len, b) }; S.head = S.sel[k]; } else S.pick = S.head = q.d;
@@ -138,8 +139,8 @@ export function fit(lines, max = 16) { const pts = lines.flat(); if (!pts.length
 // ---------- ציר ----------
 export const tl = new Timeline($("tl"), {
   head(d) { S.head = d; drawHead(); liveStats(true); if (S.map) { const t = T(), f = M.flat(t), p = G.pointAt(f.pts, f.cum, d), q = S.map.project([p[0], p[1]]), b = innerHeight - $("panel").offsetHeight; if (q.x < 20 || q.x > innerWidth - 20 || q.y < 110 || q.y > b - 20) S.map.easeTo({ center: [p[0], p[1]], duration: 250, padding: pad() }); } },
-  sel(a, b, k, live) { const L = M.flat(T()).len, was = partial(); S.sel = a <= 1 && b >= L - 1 ? null : { a, b }; S.head = k === "a" ? a : b; S.pick = null; drawSel(); drawHead(); liveStats(); if (!live || was !== partial()) { if (!live) render(); else { renderTools(); renderMap(); } } },
-  gap: g => modes.connect.gap(g), fine: s => { const e = $("fine"); e.classList.toggle("on", s > 1); if (s > 1) e.textContent = `תנועה עדינה · פי ${s}`; },
+  sel(a, b, k, live) { learn("trim"); const L = M.flat(T()).len, was = partial(); S.sel = a <= 1 && b >= L - 1 ? null : { a, b }; S.head = k === "a" ? a : b; S.pick = null; drawSel(); drawHead(); liveStats(); if (!live || was !== partial()) { if (!live) render(); else { renderTools(); renderMap(); } } },
+  gap: g => modes.connect.gap(g), fine: s => { if (s > 1) learn("fine"); const e = $("fine"); e.classList.toggle("on", s > 1); if (s > 1) e.textContent = `תנועה עדינה · פי ${s}`; },
 });
 
 // ---------- חלונית ----------
@@ -170,13 +171,25 @@ export function render(animate) {
     }
   } else { toolKey = ""; const sc = $("pb").querySelector(".body")?.scrollTop, cs = $("pb").querySelector(".cards")?.scrollLeft, h = m.html(); $("ph").innerHTML = h.head; $("pb").innerHTML = `<div class="body" ${S.same === S.mode ? 'style="animation:none"' : ""}>${h.body}</div>`; const B = $("pb").firstChild; if (S.same === S.mode) { B.scrollTop = sc || 0; const c = B.querySelector(".cards"); if (c && cs) c.scrollLeft = cs; }
     const c0 = B.querySelector(".cards"), on = c0?.querySelector('[aria-pressed="true"]'); if (on) { const r = on.getBoundingClientRect(), q = c0.getBoundingClientRect(), dx = r.left < q.left + 16 ? r.left - q.left - 16 : r.right > q.right - 16 ? r.right - q.right + 16 : 0; if (dx) c0.scrollBy({ left: dx, behavior: S.same === S.mode ? "smooth" : "auto" }); } m.bind?.(B); }
-  S.same = S.mode; renderMap(); m?.draw?.();
+  S.same = S.mode; renderMap(); m?.draw?.(); S.sheet?.sync(); tick();
 }
 function renderChips() {
-  const p = P(); $("tracks").innerHTML = p.tracks.map(t => `<button class="chipt glass ${t.hidden ? "off" : ""}" style="--c:${t.color}" data-track="${t.id}" aria-pressed="${t.id === p.active}"><i></i><span>${esc(t.name)}</span>${t.id === p.active ? ic("more") : ""}</button>`).join("") + (p.tracks.length ? `<button class="chipt glass" data-track="+" aria-label="הוספת מסלול">${ic("plus")}הוספה</button>` : "");
-  if (p.active !== S.chip) { const first = S.chip === undefined; S.chip = p.active; $("tracks").querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "center", block: "nearest", behavior: first || reduce() ? "auto" : "smooth" }); }
+  const p = P(); $("tracks").innerHTML = (p.tracks.length ? `<button class="chipt glass fresh" data-track="new" title="מנקה את המסך. מה שפתוח עכשיו נשמר בפרויקטים שלי">${ic("page")}מסלול חדש</button>` : "") + p.tracks.map(t => `<button class="chipt glass ${t.hidden ? "off" : ""}" style="--c:${t.color}" data-track="${t.id}" aria-pressed="${t.id === p.active}"><i></i><span>${esc(t.name)}</span>${t.id === p.active ? ic("more") : ""}</button>`).join("") + (p.tracks.length ? `<button class="chipt glass" data-track="+" aria-label="הוספת מסלול">${ic("plus")}הוספה</button>` : "");
+  if (p.active !== S.chip) { const first = S.chip === undefined; S.chip = p.active; $("tracks").querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: first || reduce() ? "auto" : "smooth" }); }
 }
-new ResizeObserver(() => { const h = $("panel").offsetHeight; document.documentElement.style.setProperty("--panel-h", h + "px"); document.body.classList.toggle("tall", h > innerHeight * .5); S.refit?.(); }).observe($("panel"));
+new ResizeObserver(() => { const h = $("panel").offsetHeight; document.documentElement.style.setProperty("--panel-h", h + "px"); if ($("panel").classList.contains("moving")) return; document.body.classList.toggle("tall", h > innerHeight * .5); S.refit?.(); }).observe($("panel"));
+S.sheet = sheet($("panel"), $("ph"), [$("tl-wrap"), $("pb")], () => { document.body.classList.toggle("tall", $("panel").offsetHeight > innerHeight * .5); tick(); });
+
+// ---------- מה מלמדים, לפי הסדר ----------
+const phone = () => innerWidth < 900 && matchMedia("(pointer: coarse)").matches, editing = () => S.mode === "edit" && !!T() && S.sheet.get() !== "fold";
+lesson({ k: "trim", text: "גוררים את הידית כדי לקצר", when: () => editing() && !S.sel && S.pick == null, run: () => hopValue(v => { tl.hop = v; tl.draw(); }) });
+lesson({ k: "hands", text: "אפשר לגרור את א ו־ב גם על המפה", when: () => editing() && !!S.sel && !!pool.a, run: () => hop([pool.a, pool.b].map(m => m?.getElement()), "translate(0,-16px)", { pseudoElement: "::after" }) });
+lesson({ k: "fine", text: "לדיוק עדין: גוררים, ותוך כדי מרימים את האצבע", when: () => editing() && !!S.sel, run() { const r = $("tl").getBoundingClientRect(), d = document.createElement("div"); d.className = "finger"; d.style.left = r.left + tl.x(tl.a) - 22 + "px"; d.style.top = r.top + r.height / 2 - 15 + "px"; document.body.append(d); const u = hop(d, "translate(14px,-92px)"); return () => { u(); d.remove(); }; } });
+lesson({ k: "clip", text: "מחזיקים קטע וגוררים כדי לשנות את הסדר", when: () => S.mode === "clips", run: () => hop($("pb").querySelector(".clip"), "translate(30px,-7px) scale(1.05)") });
+lesson({ k: "dn", text: "אפשר להוריד את החלונית ולראות יותר מפה", when: () => phone() && editing() && !S.sel && S.sheet.get() === "open", run: () => hop($("panel"), "translate(0,40px)") });
+lesson({ k: "up", text: "מרימים את החלונית כדי להמשיך לערוך", when: () => phone() && !!T() && S.sheet.get() === "fold", run: () => hop($("panel"), "translate(0,-34px)") });
+lesson({ k: "tools", text: "מחליקים את הכלים הצידה, יש עוד", when: () => { const t = $("pb").querySelector(".tools"); return phone() && editing() && !!t && t.scrollWidth > t.clientWidth + 40; }, run: () => hop([...$("pb").querySelectorAll(".tools .t")], "translate(46px,0)") });
+$("pb").addEventListener("scroll", e => { if (e.target.matches?.(".tools") && Math.abs(e.target.scrollLeft) > 24) learn("tools"); }, { capture: true, passive: true });
 
 // ---------- הקשה על המפה במצב עריכה ----------
 export function editTap(ll, pt) {
@@ -192,7 +205,7 @@ export function editTap(ll, pt) {
   if (S.pick == null) { S.sel = null; S.pick = S.head = c[0]; S.cands = c; render(); toast("עכשיו הקישו על נקודת הסיום של הקטע", c.length > 1 ? { act: "המעבר השני", fn: () => { const i = (S.cands.indexOf(S.pick) + 1) % S.cands.length; S.pick = S.head = S.cands[i]; render(); } } : {}); }
   else {
     const a0 = S.pick, o = c.slice().sort((x, y) => Math.abs(x - a0) - Math.abs(y - a0)).filter(d => Math.abs(d - a0) > 10); if (!o.length) return; let i = 0;
-    const put = () => { S.sel = { a: Math.min(a0, o[i]), b: Math.max(a0, o[i]) }; S.pick = null; S.head = o[i]; render(); }; put();
+    const put = () => { S.sel = { a: Math.min(a0, o[i]), b: Math.max(a0, o[i]) }; S.pick = null; S.head = o[i]; S.sheet.set("open"); render(); }; put();
     if (o.length > 1) toast("המסלול עובר כאן יותר מפעם אחת", { act: "המעבר השני", fn: () => { i = (i + 1) % o.length; put(); }, ms: 8000 }); else hideToast();
   }
 }

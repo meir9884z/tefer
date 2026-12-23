@@ -75,7 +75,7 @@ export class Timeline {
     const { pts, cum } = this.f, top = 16, bot = h - 4, i0 = lowerIdx(cum, this.v0), i1 = Math.min(cum.length - 1, lowerIdx(cum, this.v1) + 1);
     let lo = Infinity, hi = -Infinity; for (let i = i0; i <= i1; i++) { const e = this.el[i]; if (e != null) { if (e < lo) lo = e; if (e > hi) hi = e; } }
     const has = hi > -Infinity, sp = Math.max(40, hi - lo), Y = e => e == null || !has ? bot - 12 : bot - 8 - (e - lo) / sp * (bot - top - 14);
-    const xa = this.x(this.a, true), xb = this.x(this.b), full = this.full;
+    const hop = (this.hop || 0) * Math.min(46, this.span * .16), xa = this.x(this.a, true) + hop, xb = this.x(this.b), full = this.full && !this.hop;
     // רקע הציר
     g.fillStyle = "rgba(17,24,39,.045)"; g.beginPath(); g.roundRect(PAD - 16, top - 4, w - PAD * 2 + 32, bot - top + 6, 10); g.fill();
     const runs = []; let cur = null, gi = new Set(this.f.gaps.map(q => q.i)), lastX = -9;
