@@ -9,6 +9,7 @@ export class Timeline {
     new ResizeObserver(() => this.size()).observe(cv);
     cv.addEventListener("pointerdown", e => this.down(e)); cv.addEventListener("pointermove", e => this.move(e));
     for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, e => this.up(e));
+    cv.addEventListener("pointerleave", e => { if (!this.ptr.size && e.pointerType === "mouse") this.cb.hover?.(null); });
     cv.addEventListener("wheel", e => { if (!this.f) return; e.preventDefault(); const c = this.dAt(e.offsetX), z = Math.exp((e.ctrlKey ? 6 : 1.5) * e.deltaY / 500); this.zoom(c, z); if (e.deltaX) this.pan(e.deltaX / this.w * (this.v1 - this.v0)); this.draw(); }, { passive: false });
     cv.addEventListener("dblclick", () => { this.v0 = 0; this.v1 = this.f?.len || 1; this.draw(); });
     cv.addEventListener("keydown", e => this.key(e));
@@ -44,7 +45,7 @@ export class Timeline {
     buzz(6); this.cb.start?.(k); this.draw();
   }
   move(e) {
-    if (!this.ptr.has(e.pointerId)) return; this.ptr.set(e.pointerId, e.offsetX);
+    if (!this.ptr.has(e.pointerId)) { if (e.pointerType === "mouse" && this.f) this.cb.hover?.(this.dAt(e.offsetX)); return; } this.ptr.set(e.pointerId, e.offsetX);
     if (this.ptr.size === 2 && this.pinch) { const [p, q] = [...this.ptr.values()], P = this.pinch, s = Math.max(20, Math.abs(p - q)); this.v0 = P.v0; this.v1 = P.v1; this.zoom(P.c, P.w / s); this.draw(); return; }
     const D = this.drag; if (!D || D.k === "gap") return;
     const lift = -e.offsetY, slow = lift > 110 ? 10 : lift > 40 ? 4 : 1;

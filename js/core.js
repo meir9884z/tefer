@@ -52,7 +52,7 @@ export const hideToast = () => { clearTimeout(ht); $("hint").classList.remove("s
 let st = 0, edits = 0;
 export function save(now) { clearTimeout(st); const go = () => { const { past, next } = S.h; return DB.saveProject(P(), { past: past.slice(-20), next: next.slice(-10) }).then(() => { localStorage.setItem("tf_last", P().id); return true; }).catch(() => { if (!save.told) { save.told = true; toast("השמירה האוטומטית לא עובדת בדפדפן הזה (אולי גלישה פרטית). הורידו את הקובץ לפני שסוגרים", { err: true }); } return false; }); }; if (now) return go(); st = setTimeout(go, 500); }
 export function commit(p, label, { msg, ghost, sel = null, head } = {}) {
-  S.h.push(p, label); S.sel = sel; S.pick = S.cands = null; const t = T(); S.head = Math.min(head ?? S.head, t ? M.flat(t).len : 0);
+  S.h.push(p, label); S.tip = false; S.sel = sel; S.pick = S.cands = null; const t = T(); S.head = Math.min(head ?? S.head, t ? M.flat(t).len : 0);
   if (ghost) ghostLine(ghost); if (++edits % 12 === 0) DB.addVersion(p, "גיבוי אוטומטי").catch(() => {});
   save(); render(true); if (msg) toast(msg, { act: "ביטול", fn: undo });
 }
@@ -67,7 +67,7 @@ export function activate(id) { if (P().active === id) return; quiet({ ...P(), ac
 
 // ---------- מצבים (חלוניות) ----------
 export function setMode(name, data) {
-  modes[S.mode]?.leave?.(); clearOverlays(); if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; S.sheet?.set("open", true); modes[name].enter?.(data); render();
+  modes[S.mode]?.leave?.(); S.tip = false; clearOverlays(); if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; S.sheet?.set("open", true); modes[name].enter?.(data); render();
 }
 export const closeMode = () => setMode("edit");
 export const head = (title, sub = "", { ok, okDis, back = true } = {}) => `${back ? `<button class="rb" data-act="close" aria-label="סגירה">${ic("x")}</button>` : ""}<div class="ttl">${title}${sub ? `<small>${sub}</small>` : ""}</div>${ok ? `<button class="pillb" data-act="ok" ${okDis ? "disabled" : ""}>${ic("check")}${ok}</button>` : ""}`;
@@ -151,14 +151,23 @@ function dragHandle(k, m) { learn("hands");                    // הידית נ�
   if (S.sel) { let { a, b } = S.sel; if (k === "a") a = Math.min(q.d, b - 5); else b = Math.max(q.d, a + 5); S.sel = { a: Math.max(0, a), b: Math.min(f.len, b) }; S.head = S.sel[k]; } else S.pick = S.head = q.d;
   const c = G.pointAt(f.pts, f.cum, S.sel ? S.sel[k] : S.pick); m.setLngLat([c[0], c[1]]); drawSel(); drawHead(); tl.a = S.sel?.a ?? 0; tl.b = S.sel?.b ?? f.len; tl.head = S.head; tl.draw(); liveStats();
 }
-function drawHead() { const t = T(); if (!t || t.hidden || S.mode !== "edit") return setSrc("head", fc([])); const f = M.flat(t); if (S.head < 1 || S.head > f.len - 1) return setSrc("head", fc([])); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, S.head))])); }
+// בועה עם המרחק מההתחלה והגובה, על המפה ועל הגרף יחד
+let tipM = null, tipT = 0;
+function tip(d) {
+  const t = T(), g = $("tl-tip"); if (d == null || !t || t.hidden || S.mode !== "edit" || !S.map) { tipM?.remove(); tipM = null; g.hidden = true; return; }
+  const f = M.flat(t), p = G.pointAt(f.pts, f.cum, d), e = eles(f), i = G.lowerIdx(f.cum, d), h = p[2] ?? e[i], x = `<b>${km(d)}</b>${h != null ? `<span>גובה ${n(Math.round(h))} מ׳</span>` : ""}`;
+  if (!tipM) { const el = document.createElement("div"); el.className = "tipm"; tipM = new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -20] }).setLngLat([p[0], p[1]]).addTo(S.map); } tipM.setLngLat([p[0], p[1]]).getElement().innerHTML = x;
+  g.hidden = $("tl-wrap").hidden; g.innerHTML = x; clearTimeout(tipT); tipT = setTimeout(() => g.hidden = true, 2500); const w = g.offsetWidth / 2, c = $("tl").offsetLeft + tl.x(d); g.style.left = G.clamp(c, w + 4, $("tl-wrap").offsetWidth - w - 4) + "px";
+}
+const hover = d => { if (S.mode !== "edit" || S.pick != null) return; const t = T(); if (!t) return; if (d == null) { tip(S.tip ? S.head : null); return drawHead(); } tip(d); const f = M.flat(t); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, d))])); };
+function drawHead() { tip(S.tip ? S.head : null); const t = T(); if (!t || t.hidden || S.mode !== "edit") return setSrc("head", fc([])); const f = M.flat(t); if (S.head < 1 || S.head > f.len - 1) return setSrc("head", fc([])); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, S.head))])); }
 export function pad() { const h = $("panel").offsetHeight; return { top: Math.min(120, innerHeight * .16), bottom: Math.min(h + 40, innerHeight * .62), left: 44, right: 60 }; }
 export function fit(lines, max = 16) { const pts = lines.flat(); if (!pts.length) return; const b = G.bbox(pts, 60); S.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad(), maxZoom: max, duration: reduce() ? 0 : 700 }); }
 
 // ---------- ציר ----------
 export const tl = new Timeline($("tl"), {
-  head(d) { S.head = d; drawHead(); liveStats(true); if (S.map) { const t = T(), f = M.flat(t), p = G.pointAt(f.pts, f.cum, d), q = S.map.project([p[0], p[1]]), b = innerHeight - $("panel").offsetHeight; if (q.x < 20 || q.x > innerWidth - 20 || q.y < 110 || q.y > b - 20) S.map.easeTo({ center: [p[0], p[1]], duration: 250, padding: pad() }); } },
-  sel(a, b, k, live) { learn("trim"); const L = M.flat(T()).len, was = partial(); S.sel = a <= 1 && b >= L - 1 ? null : { a, b }; S.head = k === "a" ? a : b; S.pick = null; drawSel(); drawHead(); liveStats(); if (!live || was !== partial()) { if (!live) render(); else { renderTools(); renderMap(); } } },
+  hover, head(d) { S.head = d; S.tip = true; drawHead(); liveStats(true); if (S.map) { const t = T(), f = M.flat(t), p = G.pointAt(f.pts, f.cum, d), q = S.map.project([p[0], p[1]]), b = innerHeight - $("panel").offsetHeight; if (q.x < 20 || q.x > innerWidth - 20 || q.y < 110 || q.y > b - 20) S.map.easeTo({ center: [p[0], p[1]], duration: 250, padding: pad() }); } },
+  sel(a, b, k, live) { learn("trim"); const L = M.flat(T()).len, was = partial(); S.sel = a <= 1 && b >= L - 1 ? null : { a, b }; S.head = k === "a" ? a : b; S.tip = true; S.pick = null; drawSel(); drawHead(); liveStats(); if (!live || was !== partial()) { if (!live) render(); else { renderTools(); renderMap(); } } },
   gap: g => modes.connect.gap(g), fine: s => { if (s > 1) learn("fine"); const e = $("fine"); e.classList.toggle("on", s > 1); if (s > 1) e.textContent = `תנועה עדינה · פי ${s}`; },
 });
 
@@ -167,7 +176,7 @@ function liveStats(headOnly) {
   const t = T(); if (!t || S.mode !== "edit") return; const f = M.flat(t), [a, b] = selR(), e = eles(f), hEl = e[G.lowerIdx(f.cum, S.head)];
   $("tl-h").innerHTML = `${km(S.head)}${hEl != null ? ` · גובה ${n(Math.round(hEl))}` : ""}`; if (headOnly) return;
   const s = stats(f, a, b), el = $("ph").querySelector(".st"); if (!el) return; el.classList.toggle("sel", partial());
-  el.innerHTML = `<b>${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${s.ele ? `<span>${n("↑" + Math.round(s.up))}</span><span>${n("↓" + Math.round(s.down))}</span>` : ""}<span>כ־${hm(s.h)} שע׳</span></span>`;
+  el.innerHTML = `<b>${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${s.ele ? `<span>${n("↑" + Math.round(s.up))}</span><span>${n("↓" + Math.round(s.down))}</span>` : "<span>משלים גבהים…</span>"}<span>כ־${hm(s.h)} שע׳</span></span>`;
 }
 const tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
 let toolKey = "";
@@ -181,7 +190,7 @@ function renderTools() {
 export function render(animate) {
   const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
   if (S.mode === "edit") {
-    if (!t) { toolKey = ""; $("ph").innerHTML = `<div class="ttl">מתחילים מקובץ מסלול<small>GPX, KML, KMZ, TCX, FIT או GeoJSON</small></div>${S.h.past.length ? `<button class="rb" data-act="undo" aria-label="ביטול">${ic("undo")}</button>` : ""}`; $("pb").innerHTML = `<div class="body"><button class="primary" data-act="open">${ic("file")}פתיחת קובץ</button><div class="btns"><button class="btn" data-act="drawnew">${ic("pen")}שרטוט חדש</button><button class="btn" data-act="demo">${ic("path")}מסלול לדוגמה</button></div><div class="btns"><button class="btn" data-act="opennav">${ic("nav")}ניווט לפי קובץ</button></div><p class="note">הגיע בוואטסאפ? שמרו אותו בקבצים או בהורדות, ואז בחרו אותו כאן. הקובץ נשאר במכשיר שלכם.</p></div>`; }
+    if (!t) { toolKey = ""; $("ph").innerHTML = `<div class="ttl">מתחילים מקובץ מסלול<small>GPX, KML, KMZ, TCX, FIT או GeoJSON</small></div>${S.h.past.length ? `<button class="rb" data-act="undo" aria-label="ביטול">${ic("undo")}</button>` : ""}`; $("pb").innerHTML = `<div class="body"><button class="primary" data-act="open">${ic("file")}פתיחת קובץ</button><div class="btns"><button class="btn" data-act="drawnew">${ic("pen")}שרטוט חדש</button><button class="btn" data-act="demo">${ic("path")}מסלול לדוגמה</button></div><div class="btns"><button class="btn" data-act="opennav">${ic("nav")}ניווט לפי קובץ</button><button class="btn" data-act="offmaps">${ic("down")}מפות בלי קליטה</button></div><p class="note">הגיע בוואטסאפ? שמרו אותו בקבצים או בהורדות, ואז בחרו אותו כאן. הקובץ נשאר במכשיר שלכם.</p></div>`; }
     else {
       const f = M.flat(t), last = S.h.past[S.h.past.length - 1]?.label, nx = S.h.next[S.h.next.length - 1]?.label;
       $("ph").innerHTML = `<div class="st" role="button" tabindex="0" data-act="details" title="פרטי המסלול" aria-label="פרטי המסלול"></div><button class="rb" data-act="undo" ${last ? `title="ביטול: ${esc(last)}"` : "disabled"} aria-label="ביטול">${ic("undo")}</button><button class="rb" data-act="redo" ${nx ? "" : "disabled"} aria-label="ביצוע חוזר">${ic("redo")}</button><button class="pillb" data-act="export">${ic("share")}שיתוף</button>`;
@@ -217,11 +226,11 @@ export function editTap(ll, pt) {
   if (!hit) {
     const poi = S.map.queryRenderedFeatures([[pt.x - 10, pt.y - 10], [pt.x + 10, pt.y + 10]], { layers: ["pois"].filter(l => S.map.getLayer(l)) })[0];
     if (poi?.properties.name) return poiPop(poi.geometry.coordinates, poi.properties.name);
-    if (S.sel || S.pick != null) { S.sel = S.pick = S.cands = null; hideToast(); render(); } return;
+    if (S.sel || S.pick != null || S.tip) { S.tip = false; S.sel = S.pick = S.cands = null; hideToast(); render(); } return;
   }
   if (hit.t.id !== P().active) { activate(hit.t.id); return toast(`עורכים עכשיו את ${esc(hit.t.name)}`, { ms: 2500 }); }
   const c = G.passes(p, hit.f.pts, hit.f.cum, tol).map(x => x.d);
-  if (S.pick == null) { S.sel = null; S.pick = S.head = c[0]; S.cands = c; render(); toast("עכשיו הקישו על נקודת הסיום של הקטע", c.length > 1 ? { act: "המעבר השני", fn: () => { const i = (S.cands.indexOf(S.pick) + 1) % S.cands.length; S.pick = S.head = S.cands[i]; render(); } } : {}); }
+  if (S.pick == null) { S.sel = null; S.pick = S.head = c[0]; S.tip = true; S.cands = c; render(); toast("עכשיו הקישו על נקודת הסיום של הקטע", c.length > 1 ? { act: "המעבר השני", fn: () => { const i = (S.cands.indexOf(S.pick) + 1) % S.cands.length; S.pick = S.head = S.cands[i]; render(); } } : {}); }
   else {
     const a0 = S.pick, o = c.slice().sort((x, y) => Math.abs(x - a0) - Math.abs(y - a0)).filter(d => Math.abs(d - a0) > 10); if (!o.length) return; let i = 0;
     const put = () => { S.sel = { a: Math.min(a0, o[i]), b: Math.max(a0, o[i]) }; S.pick = null; S.head = o[i]; S.sheet.set("open"); render(); }; put();

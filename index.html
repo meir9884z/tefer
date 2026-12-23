@@ -28,12 +28,14 @@
 <div class="fade glass" id="fade" role="dialog" aria-label="חוזק המסלולים על המפה" hidden></div>
 <div class="navtop glass" id="nav-top" role="status" hidden></div>
 <button class="nav-btn" id="nav-btn" hidden></button>
+<button class="rec-btn" id="rec-btn" hidden></button>
 <div class="hint" id="hint" role="status"></div>
 <div class="fine" id="fine" aria-hidden="true"></div>
+<div id="veil" aria-hidden="true"></div>
 <section class="panel glass" id="panel" aria-label="עריכה">
   <button id="grab" aria-label="קיפול ופתיחה של החלונית" aria-expanded="true"></button>
   <header id="ph"></header>
-  <div id="tl-wrap" hidden><canvas id="tl" tabindex="0" role="slider" aria-label="ציר המסלול. חצים מזיזים את הסמן"></canvas><div class="ends"><span id="tl-a"></span><span id="tl-h"></span><span id="tl-b"></span></div></div>
+  <div id="tl-wrap" hidden><div id="tl-tip" class="tipm" hidden></div><canvas id="tl" tabindex="0" role="slider" aria-label="ציר המסלול. חצים מזיזים את הסמן"></canvas><div class="ends"><span id="tl-a"></span><span id="tl-h"></span><span id="tl-b"></span></div></div>
   <div id="pb"></div>
 </section>
 <div id="drop" hidden><div>שחררו כאן את קובצי המסלול</div></div>

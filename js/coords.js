@@ -16,6 +16,7 @@ export function itm(E, N) {                                  // הזזת הדט�
   const p = Math.hypot(X, Y); let q = Math.atan2(Z, p * (1 - e2)); for (let i = 0; i < 6; i++) q = Math.atan2(Z + e2 * a / Math.sqrt(1 - e2 * Math.sin(q) ** 2) * Math.sin(q), p); return [Math.atan2(Y, X) / D, q / D];
 }
 export function utm(zone, E, N) { const [la, lo] = invTM(E, N, { a: 6378137, f: 1 / 298.257223563, lat0: 0, lon0: (zone * 6 - 183) * D, k0: .9996, fe: 5e5, fn: 0 }); return [lo / D, la / D]; }
+export function geohash(h) { let e = true, b = [[-180, 180], [-90, 90]]; for (const c of h) { const v = "0123456789bcdefghjkmnpqrstuvwxyz".indexOf(c); for (let i = 4; i >= 0; i--) { const r = b[e ? 0 : 1], m = (r[0] + r[1]) / 2; if (v >> i & 1) r[0] = m; else r[1] = m; e = !e; } } return b.map(r => (r[0] + r[1]) / 2); }   // הקישורים הקצרים של Waze הם נ״צ מקודד
 const inIL = (la, lo) => la > 29 && la < 34 && lo > 34 && lo < 36.6;
 const out = (la, lo, t) => isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? { p: [+(+lo).toFixed(6), +(+la).toFixed(6)], t } : null;
 const F = "(-?\\d{1,3}\\.\\d+)";
@@ -26,7 +27,8 @@ export function parseCoords(raw) {
     if (m = /mapy\.(?:cz|com)/i.test(s) && /[?&]x=(-?[\d.]+).*?[?&]y=(-?[\d.]+)/.exec(s)) return out(m[2], m[1], "מקישור");
     if (m = new RegExp(`(?:[?&](?:q|query|ll|sll|destination|daddr|center|to|mlat)=(?:ll\\.|loc:)?|geo:|/place/|/search/|/dir/+)\\s*${F}(?:\\s*,\\s*|&mlon=)${F}`, "i").exec(s)) return out(m[1], m[2], "מקישור");
     if (m = new RegExp(`@${F},${F}`).exec(s) || new RegExp(`/\\d+(?:\\.\\d+)?/${F}/${F}`).exec(s)) return out(m[1], m[2], "מקישור");
-    if (/goo\.gl|waze\.com\/ul\/h|maps\.apple\.com\/p\//i.test(s)) return { short: true };
+    if (m = /waze\.com\/ul\/h([0-9b-hjkmnp-z]{6,12})/i.exec(s)) { const q = geohash(m[1].toLowerCase()); return out(q[1], q[0], "מקישור Waze"); }
+    if (/goo\.gl|waze\.com\/ul\/h|maps\.apple\.com\/p\//i.test(s)) return { short: true, url: /https?:\/\/\S+/i.exec(s)?.[0], name: s.replace(/https?:\/\/\S+/gi, " ").replace(/\s+/g, " ").trim().slice(0, 60) };
   }
   // 31°30'15"N 35°24'10"E, וגם N31 30.250 E35 24.170
   const L = { N: 1, S: -1, E: 1, W: -1, "צ": 1, "ד": -1, "מ": 1 }, dms = "(\\d{1,3}(?:\\.\\d+)?)\\s*°?\\s*(?:(\\d{1,2}(?:\\.\\d+)?)\\s*['′’:]?\\s*(?:(\\d{1,2}(?:\\.\\d+)?)\\s*(?:\"|″|”|'')?\\s*)?)?", v = (d, a, b) => +d + (+a || 0) / 60 + (+b || 0) / 3600, u = s.toUpperCase();
