@@ -1,7 +1,7 @@
 // החלוניות: חיבור, שרטוט, הצמדה, צירוף, קיצור, ניקוי, השוואה, פרטים, שיתוף, פרויקטים
-import { learn } from "./teach.js"; import { S, P, T, $, modes, commit, withTrack, dropTrack, addTrack, quiet, setMode, closeMode, head, toast, hideToast, render, stats, eles, eleOf, fillEle, sub, selR, partial, fit, setSrc, fc, ls, ptf, mark, overlay, origLines, zonesOn, activate, save, undo, esc, n, km, hm, mt, M, G, ic, DB } from "./core.js";
-import { trailRoutes, matchTrail, withElevation, terrainRoutes, analyzeLines, MAX_TERRAIN } from "./route.js";
-import * as SM from "./smart.js"; import { featLines } from "./match.js"; import { spark } from "./timeline.js"; import { loadData } from "./mapbase.js"; import * as F from "./formats.js";
+import { learn, lesson } from "./teach.js"; import { S, P, T, $, modes, commit, withTrack, dropTrack, addTrack, quiet, setMode, closeMode, head, toast, hideToast, render, stats, eles, eleOf, fillEle, sub, selR, partial, fit, setSrc, fc, ls, ptf, mark, overlay, origLines, zonesOn, activate, save, undo, backFwd, SIZES, size, applySize, changed, esc, n, km, hm, mt, M, G, ic, DB } from "./core.js";
+import { trailRoutes, trailLegs, matchTrail, withElevation, terrainRoutes, analyzeLines, MAX_TERRAIN } from "./route.js";
+import * as SM from "./smart.js"; import { describe, shareText, coordText } from "./places.js"; import { featLines } from "./match.js"; import { spark } from "./timeline.js"; import { loadData } from "./mapbase.js"; import * as F from "./formats.js";
 const sw = (id, on, label, small = "", dis = false) => `<label class="row"><span>${label}${small ? `<small>${small}</small>` : ""}</span><input type="checkbox" class="sw" data-sw="${id}" ${on ? "checked" : ""} ${dis ? "disabled" : ""}></label>`;
 const spin = '<span class="spin"></span>', busy = t => `<p class="note">${spin} ${t}</p>`;
 const flatOf = pts => M.flat({ clips: [{ pts }] });
@@ -12,11 +12,11 @@ let C = null, token = 0;
 const COL = { line: "#111827", trail: "#0b6bcb", gentle: "#15803d", direct: "#ea580c", other: "#7c3aed" };
 modes.connect = {
   gap(g) { const t = T(), k = g.clip, X = { ...t, clips: t.clips.slice(0, k) }, Y = { ...t, clips: t.clips.slice(k) }; link({ X, Y, x: M.flat(X).len, y: 0, title: "חיבור לפי שבילים" }, (E, c) => commit(withTrack(M.setClips(t, [...E.a, c, ...E.b])), "חיבור פער", { msg: "החלקים חוברו" })); },
-  enter(o) { C = { vias: [], opts: [], on: null, others: [], ...o }; if (C.ends) S.hideEdit = true; compute(); if (C.to) fit([[C.from, C.to]], 15); else fit([[C.from, C.from]], 14); S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); },
+  enter(o) { C = { vias: [], past: [], next: [], opts: [], on: null, others: [], ...o }; if (C.ends) S.hideEdit = true; compute(); if (C.to) fit([[C.from, C.to]], 15); else fit([[C.from, C.from]], 14); S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); },
   leave() { token++; S.map.off("dragstart", C.stop); S.hideEdit = false; C = S.refit = null; },
   html() {
     const o = C.opts.find(x => x.key === C.on && x.st === "ok"), ter = C.opts.some(x => x.kind === "terrain" && x.st === "ok");
-    return { head: head(C.title, C.sub || "", { ok: C.okl || "חיבור", okDis: !o }), body: `<div class="cards">${C.opts.map(card).join("")}</div>${o?.why ? `<div class="tip">${o.why}</div>` : ""}${o ? warns(o) : ""}${o && o.kind !== "trail" && C.q && !C.q.cliffs ? `<div class="warn">אין לנו נתוני מצוקים באזור הזה. ההצעה לא יודעת להימנע ממצוק. בדקו בקווי הגובה.</div>` : ""}
+    return { head: head(C.title, C.sub || "", { ok: C.okl || "חיבור", okDis: !o, extra: C.past.length || C.next.length ? backFwd(C.past.length, C.next.length) : "" }), body: `${C.note ? `<div class="tip" style="margin:0 0 8px">${C.note}</div>` : ""}<div class="cards">${C.opts.map(card).join("")}</div>${o?.why ? `<div class="tip">${o.why}</div>` : ""}${o ? warns(o) : ""}${o && o.kind !== "trail" && C.q && !C.q.cliffs ? `<div class="warn">אין לנו נתוני מצוקים באזור הזה. ההצעה לא יודעת להימנע ממצוק. בדקו בקווי הגובה.</div>` : ""}
       ${C.to ? `<p class="note">${C.vias.length ? `${n(C.vias.length)} נקודות מעבר. גררו אותן כדי לשנות, הקשה מסירה.` : C.ends ? "אפשר לגרור את ״מכאן״ ו״לכאן״ לאורך המסלול, או להקיש על המפה כדי לעבור במקום מסוים." : "רוצים לעבור במקום מסוים? הקישו עליו במפה."}</p>` : ""}${ter ? `<p class="note">ניתוח השטח מבוסס על מודל גובה ברזולוציה של כ־30 מ׳ ועל מצוקים, מים ומבנים ממופים. מצוק קטן, גדר או סבך לא יופיעו בו.${C.q?.miss ? " חלק ממפת השבילים לא נטען." : ""}</p>` : ""}` };
   },
   draw() {
@@ -24,14 +24,16 @@ modes.connect = {
     setSrc("alts", fc(C.opts.filter(o => o.st === "ok").sort((a, b) => (a.key === C.on) - (b.key === C.on)).map(o => ls(o.line, { c: o.c, on: o.key === C.on, dash: o.kind === "terrain", key: o.key }))));
     overlay.forEach(m => m.remove()); overlay.length = 0;
     if (C.ends) { const c = C; pair(c.ends, (w, d, q) => { token++; Object.assign(c.ends, q); c.from = q.from; c.to = q.to; setSrc("alts", fc([])); }, () => { c.sub = `${km(c.ends.gap)} בקו אווירי`; c.touched = false; compute(); }); }
-    C.vias.forEach((v, i) => { const el = document.createElement("div"); el.className = "via"; const m = mark(v, el, { draggable: true }); el.onclick = e => { e.stopPropagation(); C.vias.splice(i, 1); compute(); }; m.on("dragend", () => { const l = m.getLngLat(); C.vias[i] = [l.lng, l.lat]; compute(); }); });
+    C.vias.forEach((v, i) => { const el = document.createElement("div"); el.className = "via"; const m = mark(v, el, { draggable: true }); el.onclick = e => { e.stopPropagation(); vias(C.vias.filter((_, j) => j !== i)); }; m.on("dragend", () => { const l = m.getLngLat(); vias(C.vias.map((v, j) => j === i ? [l.lng, l.lat] : v)); }); });
   },
-  tap(ll, pt) { const h = S.map.queryRenderedFeatures([[pt.x - 9, pt.y - 9], [pt.x + 9, pt.y + 9]], { layers: ["alts-l", "alts-d"] })[0]; if (h && h.properties.key !== C.on) { C.on = h.properties.key; C.touched = true; return render(); } if (C.to && C.vias.length < 8) { C.vias.push([ll.lng, ll.lat]); compute(); } },
+  tap(ll, pt) { const h = S.map.queryRenderedFeatures([[pt.x - 9, pt.y - 9], [pt.x + 9, pt.y + 9]], { layers: ["alts-l", "alts-d"] })[0]; if (h && h.properties.key !== C.on) { C.on = h.properties.key; C.touched = true; return render(); } if (C.to && C.vias.length < 8) vias([...C.vias, [ll.lng, ll.lat]]); },
+  undo() { if (C.past.length) { C.next.push(C.vias); C.vias = C.past.pop(); compute(); } }, redo() { if (C.next.length) { C.past.push(C.vias); C.vias = C.next.pop(); compute(); } },
   acts: {
     pick(e) { const o = C.opts.find(x => x.key === e.dataset.key); if (o?.st === "ok") { C.on = o.key; C.touched = true; render(); } },
     async ok(e) { const o = C.opts.find(x => x.key === C.on); if (!o) return; e.disabled = true; e.innerHTML = spin; const my = C, pts = o.pts || await withElevation(o.line, C.from, C.to).catch(() => o.line.map(p => [p[0], p[1], null, null])); if (C !== my) return; my.done(M.mkClip(o.clip || o.kind, pts), o); if (S.mode === "connect" && C === my) closeMode(); },
   },
 };
+const vias = v => { C.past.push(C.vias); C.next = []; C.vias = v; compute(); };
 function card(o) {
   if (o.st === "wait") return `<div class="opt" style="--c:${o.c}"><h5><i></i>${o.title}</h5><p>${spin} ${o.msg || "מחשב…"}</p>${o.kind === "terrain" ? '<span class="big n" data-prog></span>' : ""}</div>`;
   if (o.st === "err") return `<div class="opt err" style="--c:${o.c}"><h5><i></i>${o.title}</h5><p>${o.msg}</p></div>`;
@@ -95,55 +97,116 @@ export function guard(locks, go) { if (!locks.length) return go(); setMode("conf
 let Q = null; modes.confirm = { enter(d) { Q = d; }, html: () => ({ head: head("יש כאן נקודת חובה"), body: `<div class="warn">הפעולה תוציא מהמסלול את ${Q.locks.map(w => `<b>${esc(w.name)}</b>`).join(", ")}.</div><div class="btns"><button class="btn red" data-act="go">להמשיך בכל זאת</button><button class="btn" data-act="close">לא, להשאיר</button></div>` }), acts: { go() { const g = Q.go; closeMode(); g(); } } };
 
 // ================= שרטוט =================
-let D = null;
+let D = null;                                  // הקו הוא רצף קטעים. בכל מפגש בין קטעים יש נקודה שאפשר להזיז, וכל מקום בקו אפשר לתפוס ולמשוך
 const DM = [["trail", "path", "שבילים"], ["line", "line", "קו ישר"], ["free", "free", "חופשי"], ["terrain", "mount", "שטח"]];
+const NOTE = { trail: "הקו הולך על שבילים ודרכים ממופים.", line: "כל הקשה מותחת קו ישר.", free: "אצבע אחת מציירת, שתי אצבעות מזיזות את המפה.", terrain: "בין שתי הקשות מחושב תוואי מתון לפי השטח. הצעה לא מאומתת." };
+const nodes = () => D.start ? [D.start, ...D.legs.map(l => l.pts.at(-1))] : [], snap = () => ({ start: D.start, legs: D.legs }), step = () => { D.past.push(snap()); D.next = []; };
+const say = () => { const d = D; d.noteT = Date.now(); clearTimeout(d.noteH); d.noteH = setTimeout(() => { if (D === d) { d.noteT = 0; const e = $("pb").querySelector(".fleet"); if (e) { e.classList.add("bye"); setTimeout(() => e.remove(), 320); } } }, 4500); };
 modes.draw = {
-  enter(o = {}) { D = { legs: [], mode: localStorage.getItem("tf_draw") || "trail", end: o.fresh || !T() ? "new" : "end", busy: 0, start: null, ...o }; anchor(); setDrag(); },
-  leave() { D = null; token++; S.map?.dragPan.enable(); hideToast(); },
+  enter(o = {}) { D = { legs: [], past: [], next: [], mode: localStorage.getItem("tf_draw") || "trail", end: o.fresh || !T() ? "new" : "end", busy: 0, start: null, ...o }; anchor(); setDrag(); say(); },
+  leave() { clearTimeout(D.noteH); D = null; token++; S.map?.dragPan.enable(); hideToast(); },
   html() {
     const L = D.legs.reduce((s, l) => s + G.lineLen(l.pts), 0), t = T();
-    return { head: head(D.legs.length ? km(L) : "שרטוט", D.busy ? `${spin} מחפש דרך…` : D.legs.length ? "הקישו כדי להמשיך" : D.start ? "הקישו על המפה לאן להמשיך" : D.mode === "free" ? "גררו אצבע על המפה" : "הקישו על נקודת ההתחלה", { ok: "סיום", okDis: !D.legs.length || D.busy }),
-      body: `<div class="seg" role="group" aria-label="אופן השרטוט">${DM.map(([k, i, l]) => `<button data-act="mode" data-v="${k}" aria-pressed="${D.mode === k}">${ic(i)}${l}</button>`).join("")}</div>${t && !D.legs.length ? `<div class="chips"><button class="chip" style="--c:#b91c1c" data-act="end" data-v="end" aria-pressed="${D.end === "end"}"><i></i>מסוף המסלול</button><button class="chip" style="--c:#15803d" data-act="end" data-v="start" aria-pressed="${D.end === "start"}"><i></i>מההתחלה</button><button class="chip" data-act="end" data-v="new" aria-pressed="${D.end === "new"}">מסלול חדש</button></div>` : `<div class="btns"><button class="btn" data-act="back" ${D.legs.length || (D.start && D.end === "new") ? "" : "disabled"}>${ic("undo")}ביטול קטע אחרון</button></div>`}${t && !D.legs.length && D.end !== "new" && M.isLoop(t) ? `<div class="tip">המסלול מעגלי, ולכן ההתחלה והסוף באותו מקום. ${D.end === "end" ? "הקו החדש ימשיך אחרי הסוף." : "הקו החדש ייכנס לפני ההתחלה."}</div>` : ""}<p class="note">${{ trail: "הקו הולך על שבילים ודרכים ממופים ב־OpenStreetMap.", line: "כל הקשה מותחת קו ישר.", free: "אצבע אחת מציירת, שתי אצבעות מזיזות את המפה.", terrain: "בין שתי הקשות מחושב תוואי מתון לפי השטח. הצעה לא מאומתת." }[D.mode]}</p>` };
+    return { head: head(D.legs.length ? km(L) : D.end === "new" ? "מסלול חדש" : "שרטוט", D.busy ? `${spin} מחפש דרך…` : D.legs.length ? "הקישו כדי להמשיך" : D.start ? "הקישו לאן להמשיך" : D.mode === "free" ? "גררו אצבע על המפה" : "הקישו על ההתחלה", { ok: "סיום", okDis: !D.legs.length || D.busy, extra: backFwd(D.past.length && !D.busy, D.next.length && !D.busy) }),
+      body: `<div class="seg" role="group" aria-label="אופן השרטוט">${DM.map(([k, i, l]) => `<button data-act="mode" data-v="${k}" aria-pressed="${D.mode === k}">${ic(i)}${l}</button>`).join("")}</div>${t && !D.legs.length && !D.fresh ? `<div class="chips"><button class="chip" style="--c:#b91c1c" data-act="end" data-v="end" aria-pressed="${D.end === "end"}"><i></i>מסוף המסלול</button><button class="chip" style="--c:#15803d" data-act="end" data-v="start" aria-pressed="${D.end === "start"}"><i></i>מההתחלה</button><button class="chip" data-act="end" data-v="new" aria-pressed="${D.end === "new"}">מסלול חדש</button></div>` : ""}${t && !D.legs.length && D.end !== "new" && M.isLoop(t) ? `<div class="tip">המסלול מעגלי, ולכן ההתחלה והסוף באותו מקום. ${D.end === "end" ? "הקו החדש ימשיך אחרי הסוף." : "הקו החדש ייכנס לפני ההתחלה."}</div>` : ""}${D.noteT ? `<p class="note fleet">${NOTE[D.mode]}</p>` : ""}` };
   },
-  draw() { const c = D.end === "new" ? "#111827" : T().color; setSrc("draft", fc(D.legs.map(l => ls(l.pts, { c })))); overlay.forEach(m => m.remove()); overlay.length = 0; if (D.start && D.end !== "new") { const el = document.createElement("div"); el.className = "endl " + D.end; el.textContent = D.end === "end" ? "ממשיכים מהסוף" : "ממשיכים מההתחלה"; mark(D.start, el, { anchor: "bottom", offset: [0, -15] }); }
-    setSrc("spots", fc([...(D.start && D.end === "new" ? [ptf(D.start, { c: "#15803d" })] : []), ...D.legs.map(l => ptf(l.pts[l.pts.length - 1], { c }))])); },
+  draw() { const c = dcol(); setSrc("draft", fc(D.legs.map(l => ls(l.pts, { c })))); setSrc("alts", fc([])); overlay.forEach(m => m.remove()); overlay.length = 0; if (D.start && D.end !== "new") { const el = document.createElement("div"); el.className = "endl " + D.end; el.textContent = D.end === "end" ? "ממשיכים מהסוף" : "ממשיכים מההתחלה"; mark(D.start, el, { anchor: "bottom", offset: [0, -15] }); }
+    setSrc("spots", fc(nodes().map((p, i) => i || D.end === "new" ? ptf(p, { c: i ? c : "#15803d" }) : null).filter(Boolean))); },
   tap(ll) { if (Date.now() - (D.stroke || 0) > 350) addLeg([ll.lng, ll.lat]); },
+  undo() { if (D.busy || !D.past.length) return; D.next.push(snap()); Object.assign(D, D.past.pop()); render(); }, redo() { if (D.busy || !D.next.length) return; D.past.push(snap()); Object.assign(D, D.next.pop()); render(); },
   acts: {
-    mode(e) { D.mode = e.dataset.v; localStorage.setItem("tf_draw", D.mode); setDrag(); render(); }, end(e) { D.end = e.dataset.v; anchor(); render(); },
-    back() { D.legs.length ? D.legs.pop() : D.start = null; render(); },
+    mode(e) { D.mode = e.dataset.v; localStorage.setItem("tf_draw", D.mode); setDrag(); say(); render(); }, end(e) { D.end = e.dataset.v; D.past = []; D.next = []; anchor(); render(); },
     async ok() {
       const d = D, t = T(); let clips = []; for (const l of d.legs) { const p = clips[clips.length - 1]; if (p && p.kind === l.kind) p.pts.push(...l.pts.slice(1)); else clips.push({ kind: l.kind, pts: l.pts.slice() }); } D.busy = 1; render();
       clips = await Promise.all(clips.map(async c => M.mkClip(c.kind, await withElevation(c.pts, d.start?.[2] != null ? d.start : null, null).catch(() => c.pts.map(p => [p[0], p[1], null, null]))))); if (D !== d) return;
-      if (d.end === "new") { const r = addTrack(`שרטוט ${P().tracks.length + 1}`, clips); commit(r.p, "מסלול חדש", { head: 0 }); } else commit(withTrack(M.setClips(t, d.end === "end" ? [...t.clips, ...clips] : [...M.revClips(clips), ...t.clips])), "שרטוט קטע", { msg: "הקטע נוסף למסלול" }); closeMode();
+      if (d.end === "new") { const r = addTrack(`מסלול ${P().tracks.length + 1}`, clips); S.made.add(r.t.id); commit(r.p, "מסלול חדש", { head: 0 }); } else commit(withTrack(M.setClips(t, d.end === "end" ? [...t.clips, ...clips] : [...M.revClips(clips), ...t.clips])), "שרטוט קטע", { msg: "הקטע נוסף למסלול" }); closeMode();
     },
   },
 };
+lesson({ k: "bend", text: "לחיצה ארוכה על הקו, ואז גוררים אותו לשביל אחר", when: () => S.mode === "draw" && !!D?.legs.length && !D.busy, run: () => () => {} });
+const dcol = () => D.end === "new" ? "#111827" : T().color, mpp = la => 78271.5 * Math.cos(la * Math.PI / 180) / 2 ** S.map.getZoom();
 const anchor = () => { const t = T(); if (D.end === "new") D.start = null; else { const p = M.flat(t).pts; D.start = D.end === "end" ? p[p.length - 1] : p[0]; } };
 const setDrag = () => S.map && (D.mode === "free" ? S.map.dragPan.disable() : S.map.dragPan.enable());
+// נקודה שהוקשה ליד שביל עוברת אל השביל עצמו. רחוק ממנו היא נשארת במקום, עם קו ישר עד השביל
+const grip = p => Math.min(220, Math.max(45, mpp(p[1]) * 30)), onto = (p, q) => G.hav(p, q) <= grip(p) ? q : p;
+const dockTo = (l, a, b) => { const o = l.slice(); if (G.hav(a, o[0]) > 2) o.unshift(a.slice(0, 2)); else o[0] = a.slice(0, 2); if (G.hav(b, o.at(-1)) > 2) o.push(b.slice(0, 2)); else if (o.length > 1) o[o.length - 1] = b.slice(0, 2); return o.length > 1 ? o : [a.slice(0, 2), b.slice(0, 2)]; };
+async function terrainLeg(a, b, d) { const r = await terrainRoutes({ start: a, goal: b, alive: () => D === d, onStep: s => { if (D === d && s.total) { const e = $("ph").querySelector(".ttl small"); if (e) e.innerHTML = `${spin} מסלול ארוך, מחשב… ${n(Math.min(99, Math.round(s.done / s.total * 100)) + "%")}`; } } }); if (!r.routes.length) throw new Error("לא נמצא מעבר סביר בשטח בין הנקודות"); return r.routes[0].line; }
+// חלקי הדרך מ־a ל־b כשיש שביל ביניהם. קצה שרחוק מהשביל מגיע אליו לפי השטח, במקטע נפרד שאפשר להזיז
+async function trailLegsOf(line, a, b, d) {
+  const out = [], j = async (x, y) => { let pts = [x.slice(0, 2), y.slice(0, 2)], kind = "line"; if (G.hav(x, y) > 70) try { pts = await terrainLeg(x, y, d); kind = "terrain"; } catch {} out.push({ kind, pts }); }, s = line[0], e = line.at(-1);
+  if (G.hav(a, s) > grip(a)) { await j(a, s); a = s; } const mid = dockTo(line, a, G.hav(b, e) > grip(b) ? e : b); out.push({ kind: "trail", pts: mid }); if (G.hav(b, e) > grip(b)) await j(e, b); return out;
+}
 async function addLeg(p) {
-  const d = D; if (d.busy) return; const from = d.legs.length ? d.legs[d.legs.length - 1].pts.at(-1) : d.start; if (!from) { d.start = p; return render(); }
+  const d = D; if (d.busy) return; const from = nodes().at(-1); if (!from) { step(); d.start = p; return render(); }
   if (d.end !== "new") { const g = M.flat(T()).pts, o = d.end === "end" ? g[0] : g[g.length - 1], a = S.map.project([o[0], o[1]]), b = S.map.project(p); if (Math.hypot(a.x - b.x, a.y - b.y) < 22) { p = [o[0], o[1]]; toast("נסגר מעגל", { ms: 1800 }); } }
-  if (d.mode === "line" || d.mode === "free") { d.legs.push({ kind: d.mode, pts: [from.slice(0, 2), p] }); return render(); }
+  const put = (kind, pts, start = d.start) => { step(); d.start = start; d.legs = [...d.legs, { kind, pts }]; };
+  if (d.mode === "line" || d.mode === "free") { put(d.mode, [from.slice(0, 2), p]); return render(); }
   d.busy = 1; render();
-  try { let line; if (d.mode === "trail") line = (await trailRoutes([from, p], 0))[0].line; else { const r = await terrainRoutes({ start: from, goal: p, alive: () => D === d, onStep: s => { if (D === d && s.total) { const e = $("ph").querySelector(".ttl small"); if (e) e.innerHTML = `${spin} מסלול ארוך, מחשב… ${n(Math.min(99, Math.round(s.done / s.total * 100)) + "%")}`; } } }); if (!r.routes.length) throw new Error("לא נמצא מעבר סביר בשטח בין הנקודות"); line = r.routes[0].line; } if (D === d) d.legs.push({ kind: d.mode, pts: line }); }
-  catch (e) { if (D === d) toast(esc(e.message) + ". הקטע לא נוסף", { act: "קו ישר", fn: () => { if (D === d) { d.legs.push({ kind: "line", pts: [from.slice(0, 2), p] }); render(); } }, ms: 8000 }); }
+  try {
+    if (d.mode !== "trail") { const line = await terrainLeg(from, p, d); if (D === d) put(d.mode, line); }
+    else {
+      const [line] = await trailLegs([from, p]), a = !d.legs.length && d.end === "new" ? onto(from, line[0]) : from, L = await trailLegsOf(line, a, onto(p, line.at(-1)), d);
+      if (D === d) { step(); if (!d.legs.length && d.end === "new") d.start = a; d.legs = [...d.legs, ...L]; const km1 = L.reduce((s, l) => s + G.lineLen(l.pts), 0), D0 = G.hav(from, p), was = d.legs; if (km1 > 800 && km1 > D0 * 4) toast(`בשבילים זה ${km(km1)}, ובקו ישר ${D0 < 1000 ? mt(D0) : km(D0)}`, { act: "דרך השטח", ms: 7000, fn: async () => { if (D !== d || d.busy || d.legs !== was) return; d.busy = 1; render(); try { const t = await terrainLeg(from, p, d); if (D === d) { step(); d.legs = [...was.slice(0, was.length - L.length), { kind: "terrain", pts: t }]; } } catch (e) { if (D === d && e.message) toast(esc(e.message), { err: true }); } if (D === d) { d.busy = 0; render(); } } }); }
+    }
+  }
+  catch (e) { if (D === d) toast(esc(e.message) + ". הקטע לא נוסף", { act: "קו ישר", fn: () => { if (D === d) { put("line", [from.slice(0, 2), p]); render(); } }, ms: 8000 }); }
   if (D === d) { d.busy = 0; render(); }
 }
-export function bindFree(el) {                 // ציור חופשי באצבע אחת. אצבע שנייה מבטלת ומחזירה את המפה לתנועה
-  let s = null; const ids = new Set(), ll = e => { const r = el.getBoundingClientRect(), q = S.map.unproject([e.clientX - r.left, e.clientY - r.top]); return [q.lng, q.lat]; };
-  el.addEventListener("pointerdown", e => { ids.add(e.pointerId); if (S.mode !== "draw" || D.mode !== "free" || D.busy) return; if (ids.size > 1) { s = null; return render(); } if (e.target.closest(".maplibregl-marker")) return; s = { pts: [ll(e)], x: e.clientX, y: e.clientY, far: false }; });
-  el.addEventListener("pointermove", e => { if (!s || !D) return; if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < 4) return; s.far = true; s.x = e.clientX; s.y = e.clientY; s.pts.push(ll(e)); setSrc("draft", fc([...D.legs.map(l => ls(l.pts, { c: "#111827" })), ls(s.pts, { c: "#b3195a" })])); });
-  const up = e => { ids.delete(e.pointerId); if (!s || !D) return; const q = s; s = null; if (!q.far || q.pts.length < 3) return; D.stroke = Date.now(); const mpp = 78271.5 * Math.cos(q.pts[0][1] * Math.PI / 180) / 2 ** S.map.getZoom(), from = D.legs.length ? D.legs.at(-1).pts.at(-1) : D.start; let l = G.simplify(q.pts, mpp * 1.2); if (from) l = [from.slice(0, 2), ...l]; else D.start = l[0]; D.legs.push({ kind: "free", pts: l }); render(); };
-  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", e => { ids.delete(e.pointerId); s = null; });
+// ---- גרירה של הקו עצמו. h = { node } או { leg, d }
+function hitLine(p, px) {
+  const tol = mpp(p[1]) * px, N = nodes(); let best = null; N.forEach((q, i) => { if (!i && D.end !== "new") return; const m = G.hav(p, q); if (m <= tol && (!best || m < best.m)) best = { node: i, m }; }); if (best) return best;
+  D.legs.forEach((l, i) => { const q = G.nearestOn(p, l.pts, l.cum ||= G.cumLen(l.pts)); if (q.dist <= tol && (!best || q.dist < best.m)) best = { leg: i, d: q.d, m: q.dist }; }); return best;
+}
+const around = h => { const N = nodes(); return h.node != null ? [N[h.node - 1], N[h.node + 1]] : [N[h.leg], N[h.leg + 1]]; };
+function pull(pts, d, to, R) { const c = G.cumLen(pts), at = G.pointAt(pts, c, d), dx = to[0] - at[0], dy = to[1] - at[1], src = G.densify(pts, Math.max(8, R / 14)), k = G.cumLen(src); return src.map((p, i) => { const u = Math.max(0, 1 - Math.abs(k[i] - d) / R), w = u * u * (3 - 2 * u); return [p[0] + dx * w, p[1] + dy * w]; }); }
+async function drop(h, p) {
+  const d = D, L = d.legs, i = h.leg != null ? h.leg : h.node - 1, A = h.leg != null ? L[i] : L[h.node - 1], B = h.leg != null ? L[i] : L[h.node], [a, b] = around(h); let start = d.start;
+  const set = (list, s = start) => { step(); d.start = s; d.legs = list; learn("bend"); };
+  if (h.leg != null && A.kind === "free") { const c = G.cumLen(A.pts), at = G.pointAt(A.pts, c, h.d), R = Math.min(Math.max(60, G.hav(at, p) * 1.6), Math.max(h.d, c.at(-1) - h.d), Math.max(30, Math.min(h.d, c.at(-1) - h.d))); set(L.map((l, k) => k === i ? { kind: "free", pts: pull(A.pts, h.d, p, R) } : l)); return render(); }
+  if (!A && !B) { set([], p); return render(); }
+  d.busy = 1; render();
+  try {
+    let q = p, la, lb; const tr = l => l?.kind === "trail";
+    if (tr(A) && tr(B)) { [la, lb] = await trailLegs([a, p, b]); q = la.at(-1); la = dockTo(la, a, q); lb = dockTo(lb, q, b); if (G.hav(p, q) > grip(p)) toast(`אין שביל במקום ששחררתם. הקו עבר לשביל הקרוב, ${mt(G.hav(p, q))} משם`, { ms: 4500 }); }
+    else {
+      if (tr(A)) { [la] = await trailLegs([a, p]); q = la.at(-1); if (B) la = dockTo(la, a, q); else if (onto(p, q) === q) p = q; } if (tr(B)) { [lb] = await trailLegs([la ? q : p, b]); if (!A) { if (onto(p, lb[0]) === lb[0]) p = lb[0]; } else { if (!la) q = lb[0]; lb = dockTo(lb, q, b); } }
+      const go = async (l, x, y, end) => l.kind === "terrain" ? terrainLeg(x, y, d) : l.kind === "free" ? pull(l.pts, end ? G.lineLen(l.pts) : 0, end ? y : x, Math.max(40, G.lineLen(l.pts) * .5)) : [x.slice(0, 2), y.slice(0, 2)];
+      if (A && !la) la = await go(A, a, q, true); if (B && !lb) lb = await go(B, q, b, false);
+    }
+    const mid = []; if (la) mid.push(...(tr(A) && !B ? await trailLegsOf(la, a, p, d) : [{ kind: A.kind, pts: la }])); if (lb) mid.push(...(tr(B) && !A ? await trailLegsOf(lb, p, b, d) : [{ kind: B.kind, pts: lb }])); if (D !== d) return; if (mid.length && h.node === 0) q = mid[0].pts[0]; set([...L.slice(0, Math.max(0, i)), ...mid, ...L.slice(h.leg != null ? i + 1 : h.node + 1)], h.node === 0 ? q : start);
+  } catch (e) { if (D === d) toast(esc(e.message) + ". הקו לא הוזז", { err: true }); }
+  if (D === d) { d.busy = 0; render(); }
+}
+// אצבע אחת: ציור במצב חופשי, או לחיצה ארוכה שתופסת את הקו. שתי אצבעות תמיד מזיזות את המפה
+export function bindFree(el) {
+  let s = null, g = null, tm = 0; const ids = new Set(), ll = e => { const r = el.getBoundingClientRect(), q = S.map.unproject([e.clientX - r.left, e.clientY - r.top]); return [q.lng, q.lat]; };
+  const show = p => { const [a, b] = around(g.h), c = dcol(), cut = g.h.leg != null ? [g.h.leg] : [g.h.node - 1, g.h.node]; setSrc("draft", fc(D.legs.filter((_, i) => !cut.includes(i)).map(l => ls(l.pts, { c })))); setSrc("alts", fc([...cut.map(i => D.legs[i]).filter(Boolean).map(l => ls(l.pts, { c: "#9ca3af", on: false, dash: false })), ...[a, b].filter(Boolean).map(q => ls([q, p], { c: "#b3195a", on: false, dash: true }))])); if (!g.m) { const e = document.createElement("div"); e.className = "grabm"; g.m = mark(p, e); } g.m.setLngLat(p); };
+  const grab = () => { s = null; g.on = true; D.stroke = Date.now(); S.map.dragPan.disable(); try { navigator.vibrate?.(14); } catch {} show(g.p); }, cancel = () => { clearTimeout(tm); s = null; if (g) { g = null; if (D) render(); } };
+  el.addEventListener("pointerdown", e => {
+    ids.add(e.pointerId); if (S.mode !== "draw" || !D) return; if (ids.size > 1) { cancel(); S.map.dragPan.enable(); if (D.mode === "free") render(); return; } if (D.busy || e.button || e.target.closest(".maplibregl-marker")) return; const p = ll(e), h = hitLine(p, e.pointerType === "mouse" ? 11 : 24);
+    if (h) { g = { h, p, x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse" }; if (g.mouse) { S.map.dragPan.disable(); return; } tm = setTimeout(() => g && D && grab(), 330); }
+    if (D.mode === "free") s = { pts: [p], x: e.clientX, y: e.clientY, far: false };
+  });
+  addEventListener("pointermove", e => {
+    if (!D || !ids.has(e.pointerId)) return; const far = g && Math.hypot(e.clientX - g.x, e.clientY - g.y);
+    if (g && !g.on) { if (g.mouse && far > 4) grab(); else if (!g.mouse && far > 9) { clearTimeout(tm); g = null; } } if (g?.on) { g.moved ||= far > 6; g.p = ll(e); show(g.p); return; }
+    if (!s || Math.hypot(e.clientX - s.x, e.clientY - s.y) < 4) return; s.far = true; s.x = e.clientX; s.y = e.clientY; s.pts.push(ll(e)); setSrc("draft", fc([...D.legs.map(l => ls(l.pts, { c: "#111827" })), ls(s.pts, { c: "#b3195a" })]));
+  });
+  addEventListener("pointerup", e => {
+    ids.delete(e.pointerId); clearTimeout(tm); if (!D) { s = g = null; return; } const k = g, q = s; g = s = null; if (!ids.size) setDrag();
+    if (k?.on) { D.stroke = Date.now(); return k.moved ? void drop(k.h, k.p) : render(); } if (!q || !q.far || q.pts.length < 3) return;
+    D.stroke = Date.now(); const from = nodes().at(-1); let l = G.simplify(q.pts, mpp(q.pts[0][1]) * 1.2); step(); if (from) l = [from.slice(0, 2), ...l]; else D.start = l[0]; D.legs = [...D.legs, { kind: "free", pts: l }]; render();
+  });
+  addEventListener("pointercancel", e => { ids.delete(e.pointerId); cancel(); if (D && !ids.size) setDrag(); });
 }
 
 // ================= הצמדת הקלטה לשביל =================
 let H = null;
 modes.match = {
-  async enter() {
-    const t = T(), f = M.flat(t), [a, b] = selR(), src = sub(f, a, b); H = { t, src, st: "wait" }; const my = H; fit(src);
+  async enter(o) {
+    const far = !!o?.far, t = T(), f = M.flat(t), [a, b] = selR(), src = sub(f, a, b); H = { t, src, st: "wait" }; const my = H; fit(src);
     try {
-      const mk = await loadData("trails").then(featLines, () => []), R = await Promise.all(src.map(l => matchTrail(l, mk))); if (H !== my) return; const tot = R.reduce((q, r) => q + r.total, 0) || 1; H.pct = R.reduce((q, r) => q + r.on, 0) / tot; H.net = R.every(r => r.net);
+      const mk = await loadData("trails").then(featLines, () => []), R = await Promise.all(src.map(l => matchTrail(l, mk, far))); H.est = R.reduce((q, r) => q + r.est, 0); H.wide = far || R.some(r => r.far); if (H !== my) return; const tot = R.reduce((q, r) => q + r.total, 0) || 1; H.pct = R.reduce((q, r) => q + r.on, 0) / tot; H.net = R.every(r => r.net);
       if (H.pct < .005) { H.st = "none"; return render(); }
       await Promise.all(R.flatMap(r => r.parts.filter(p => p.snap).map(async p => { p.pts = await withElevation(p.pts, p.from, p.to).catch(() => p.pts.map(q => [q[0], q[1], null, null])); }))); if (H !== my) return;
       let d = a; H.jobs = R.map((r, i) => { const L = G.lineLen(src[i]), j = { a: d, b: d + L, parts: r.parts, pts: r.parts.flatMap(p => p.pts.map(q => [q[0], q[1], q[2] ?? null, null])) }; d += L; return j; }).filter(j => j.parts.length); H.avg = R.reduce((q, r) => q + r.avg * r.on, 0) / (H.pct * tot); H.max = Math.max(...R.map(r => r.max)); H.off = tot * (1 - H.pct); H.st = "ok";
@@ -151,14 +214,14 @@ modes.match = {
   },
   leave() { H = null; },
   html() {
-    if (H.st === "wait") return { head: head("הצמדה לשביל", partial() ? "רק הקטע שנבחר" : "כל המסלול"), body: busy("משווה את ההקלטה לשבילים הממופים…") }; if (H.st === "err") return { head: head("הצמדה לשביל"), body: `<div class="warn">ההצמדה לא הושלמה. בדקו את החיבור ונסו שוב.</div><div class="btns"><button class="btn" data-act="again">לנסות שוב</button></div>` };
-    if (H.st === "none") return { head: head("הצמדה לשביל"), body: `<div class="warn">${H.net ? "לא נמצא שום שביל ממופה עד 100 מ׳ מהמסלול, ולכן אין למה להצמיד." : "שירות השבילים לא זמין כרגע, ובמפה השמורה במכשיר אין כאן שביל מסומן."}</div>${H.net ? "" : '<div class="btns"><button class="btn" data-act="again">לנסות שוב</button></div>'}` };
+    if (H.st === "wait") return { head: head("הצמדה לשביל", partial() ? "רק הקטע שנבחר" : "כל המסלול"), body: busy("מחפש את השבילים שליד המסלול…") }; if (H.st === "err") return { head: head("הצמדה לשביל"), body: `<div class="warn">ההצמדה לא הושלמה. בדקו את החיבור ונסו שוב.</div><div class="btns"><button class="btn" data-act="again">לנסות שוב</button></div>` };
+    if (H.st === "none") return { head: head("הצמדה לשביל"), body: `<div class="warn">${H.net ? "לא נמצאה דרך בשבילים ממופים בין שני קצות המסלול." : "שירות השבילים לא זמין כרגע, ובמפה השמורה במכשיר אין כאן שביל מסומן."}</div>${H.net ? "" : '<div class="btns"><button class="btn" data-act="again">לנסות שוב</button></div>'}` };
     const low = H.pct < .35, pc = n(Math.max(1, Math.round(H.pct * 100)) + "%"), len = P => P.reduce((q, l) => q + G.lineLen(l), 0);
-    return { head: head("הצמדה לשביל", "ההקלטה המקורית נשמרת ואפשר לחזור אליה", { ok: low ? "" : "הצמדה" }), body: `${low ? `<div class="warn">רק חלק קטן מההקלטה (${pc}) תואם לשביל ממופה. להצמיד בכל זאת? השאר יישאר כמו שהוקלט.</div><button class="primary" style="margin:8px 0" data-act="ok">${ic("magnet")}להצמיד בכל זאת</button>` : ""}<div class="split-bar" aria-hidden="true"><i style="width:${H.pct * 100}%"></i></div><div class="keys"><span><i style="background:${COL.trail}"></i>${pc} יוצמדו לשביל</span>${H.off > 30 ? `<span><i class="dash"></i>${km(H.off)} בלי שביל ממופה, נשארים כמו בהקלטה</span>` : ""}</div>
-      <table class="tbl" style="margin-top:4px"><tr><td>מרחק</td><td>${km(len(H.src))} ← ${km(len(H.jobs.map(j => j.pts)))}</td></tr><tr><td>כמה הקו זז</td><td>ממוצע ${mt(H.avg)}, עד ${mt(H.max)}</td></tr></table>${H.net ? "" : '<p class="note">שירות השבילים לא זמין כרגע. ההצמדה היא רק לשבילים מסומנים שבמפה.</p>'}` };
+    return { head: head("הצמדה לשביל", "המסלול הקודם נשמר ואפשר לחזור אליו", { ok: low ? "" : "הצמדה" }), body: `${low ? `<div class="warn">רק חלק קטן מההקלטה (${pc}) תואם לשביל ממופה. להצמיד בכל זאת? השאר יישאר כמו שהוא.</div><button class="primary" style="margin:8px 0" data-act="ok">${ic("magnet")}להצמיד בכל זאת</button>` : ""}<div class="split-bar" aria-hidden="true"><i style="width:${H.pct * 100}%"></i></div><div class="keys"><span><i style="background:${COL.trail}"></i>${pc} יוצמדו לשביל</span>${H.off > 30 ? `<span><i class="dash"></i>${km(H.off)} בלי שביל ממופה, נשארים כמו שהם</span>` : ""}</div>
+      <table class="tbl" style="margin-top:4px"><tr><td>מרחק</td><td>${km(len(H.src))} ← ${km(len(H.jobs.map(j => j.pts)))}</td></tr><tr><td>כמה הקו זז</td><td>ממוצע ${mt(H.avg)}, עד ${H.max < 1000 ? mt(H.max) : km(H.max)}</td></tr></table>${H.wide ? `<div class="warn">השביל רחוק מהקו שציירתם. בדקו במפה שזאת הדרך שרציתם.</div>` : ""}${H.est > 0 ? `<div class="warn">${km(H.est)} עד השביל מחושבים לפי השטח, במקום שאין בו שביל. הדרך לא אומתה.</div>` : ""}${H.off > 30 && !H.wide && H.net ? `<button class="btn" style="width:100%;margin-top:8px" data-act="farther">${ic("magnet")}להצמיד גם את השאר, לשביל רחוק יותר</button>` : ""}${H.net ? "" : '<p class="note">שירות השבילים לא זמין כרגע. ההצמדה היא רק לשבילים מסומנים שבמפה.</p>'}` };
   },
   draw() { if (H.jobs) setSrc("alts", fc(H.jobs.flatMap(j => j.parts.filter(p => p.pts.length > 1).map(p => ls(p.pts, { c: p.snap ? COL.trail : "#ea580c", on: true, dash: !p.snap }))))); },
-  acts: { again() { modes.match.enter(); render(); }, ok() { let t = H.t; for (const j of H.jobs.slice().reverse()) t = M.replaceRange(t, j.a, j.b, M.mkClip("match", j.pts)); const p = Math.max(1, Math.round(H.pct * 100)); commit(withTrack(t), "הצמדה לשביל", { msg: H.pct > .97 ? "המסלול הוצמד לשביל" : `${n(p + "%")} מהמסלול הוצמדו לשביל` }); closeMode(); } },
+  acts: { again() { modes.match.enter(); render(); }, farther() { modes.match.enter({ far: true }); render(); }, ok() { let t = H.t; for (const j of H.jobs.slice().reverse()) t = M.replaceRange(t, j.a, j.b, M.mkClip("match", j.pts, H.est ? { est: H.est / H.jobs.length } : {})); const p = Math.max(1, Math.round(H.pct * 100)); commit(withTrack(t), "הצמדה לשביל", { msg: H.pct > .97 ? "המסלול הוצמד לשביל" : `${n(p + "%")} מהמסלול הוצמדו לשביל` }); closeMode(); } },
 };
 
 // ================= חיבור מסלולים =================
@@ -244,12 +307,12 @@ function filmDrag(film) {
 }
 
 // ================= קיצור למרחק יעד =================
-let X = null;
+let X = null; const xCards = () => X.opts.map((o, i) => `<button class="opt" data-act="pick" data-v="${i}" aria-pressed="${i === X.on}"><h5>${o.title}</h5><span class="big">${km(o.len)}</span><span class="m">${o.note}</span></button>`).join("") || "<p>אין דרך לקצר למרחק הזה בלי לוותר על נקודת חובה.</p>";
 modes.shorten = {
   enter() { const L = M.flat(T()).len; X = { L, target: Math.round(L * .7 / 100) * 100, on: 0, extra: [] }; opts(); fit([M.flat(T()).pts]); },
-  html() { return { head: head("קיצור למרחק", "", { ok: "קיצור", okDis: !X.opts[X.on] }), body: `<div style="display:flex;align-items:baseline;justify-content:space-between"><span class="st"><b id="x-t">${km(X.target)}</b></span><small class="note">מתוך ${km(X.L)}</small></div><input type="range" id="x-r" aria-label="מרחק יעד" min="${Math.ceil(X.L * .1 / 100) * 100}" max="${Math.floor(X.L / 100) * 100}" step="100" value="${X.target}"><div class="cards">${X.opts.map((o, i) => `<button class="opt" data-act="pick" data-v="${i}" aria-pressed="${i === X.on}"><h5>${o.title}</h5><span class="big">${km(o.len)}</span><span class="m">${o.note}</span></button>`).join("") || "<p>אין דרך לקצר למרחק הזה בלי לוותר על נקודת חובה.</p>"}</div><button class="btn" style="width:100%;margin-top:6px" data-act="find" ${X.busy ? "disabled" : ""}>${X.busy ? spin + " בודק קיצורי דרך…" : ic("path") + "חיפוש קיצורי דרך בשבילים"}</button>${X.msg ? `<p class="note">${X.msg}</p>` : ""}${P().waypoints.some(w => w.lock) ? `<p class="note">נקודות החובה נשמרות.</p>` : ""}` }; },
-  bind(B) { const r = B.querySelector("#x-r"); r.oninput = () => { X.target = +r.value; B.querySelector("#x-t").innerHTML = km(X.target); }; r.onchange = () => { X.extra = []; X.msg = ""; X.on = 0; opts(); render(); }; },
-  draw() { const f = M.flat(T()), o = X.opts[X.on]; S.map.setPaintProperty("ghost-l", "line-opacity", 1); setSrc("ghost", fc(o ? o.cuts.flatMap(c => sub(f, ...c)).map(l => ls(l, { c: "#ffffff" })) : [])); setSrc("alts", fc(o?.line ? [ls(o.line, { c: COL.trail, on: true, dash: false })] : [])); },
+  html() { return { head: head("קיצור למרחק", "", { ok: "קיצור", okDis: !X.opts[X.on] }), body: `<div style="display:flex;align-items:baseline;justify-content:space-between"><span class="st"><b id="x-t">${km(X.target)}</b></span><small class="note">מתוך ${km(X.L)}</small></div><input type="range" id="x-r" aria-label="מרחק יעד" min="${Math.ceil(X.L * .1 / 100) * 100}" max="${Math.floor(X.L / 100) * 100}" step="100" value="${X.target}"><div class="cards">${xCards()}</div><button class="btn" style="width:100%;margin-top:6px" data-act="find" ${X.busy ? "disabled" : ""}>${X.busy ? spin + " בודק קיצורי דרך…" : ic("path") + "חיפוש קיצורי דרך בשבילים"}</button>${X.msg ? `<p class="note">${X.msg}</p>` : ""}${P().waypoints.some(w => w.lock) ? `<p class="note">נקודות החובה נשמרות.</p>` : ""}` }; },
+  bind(B) { const r = B.querySelector("#x-r"); let raf = 0; r.oninput = () => { X.target = +r.value; B.querySelector("#x-t").innerHTML = km(X.target); if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!X) return; const id = X.opts[X.on]?.id; X.extra = []; X.msg = ""; opts(); X.on = Math.max(0, X.opts.findIndex(o => o.id === id)); B.querySelector(".cards").innerHTML = xCards(); $("ph").querySelector(".pillb").disabled = !X.opts[X.on]; modes.shorten.draw(); }); }; r.onchange = () => { X.extra = []; X.msg = ""; opts(); X.on = Math.min(X.on, Math.max(0, X.opts.length - 1)); render(); }; },
+  draw() { const f = M.flat(T()), o = X.opts[X.on]; S.map.setPaintProperty("ghost-l", "line-opacity", 1); setSrc("ghost", fc(o ? o.cuts.flatMap(c => sub(f, ...c)).map(l => ls(l, { c: "#ffffff" })) : [])); setSrc("spots", fc(o ? o.cuts.flatMap(([a, b]) => [a > 1 ? ptf(G.pointAt(f.pts, f.cum, a), { c: "#b91c1c" }) : null, b < f.len - 1 ? ptf(G.pointAt(f.pts, f.cum, b), { c: "#15803d" }) : null].filter(Boolean)) : [])); setSrc("alts", fc(o?.line ? [ls(o.line, { c: COL.trail, on: true, dash: false })] : [])); },
   leave() { S.map.setPaintProperty("ghost-l", "line-opacity", .5); X = null; },
   acts: {
     pick(e) { X.on = +e.dataset.v; render(); },
@@ -266,10 +329,10 @@ let W = null;
 modes.clean = {
   enter() { const t = T(), [a, b] = selR(), r = M.range(t.clips, a, b); W = { t, r, use: { spikes: true, rests: true, eles: true }, g: [] }; for (let i = r.i; i < r.j; i++) if (r.clips[i].kind === "rec") W.g.push({ i, ...SM.gpsIssues(r.clips[i].pts) }); W.c = k => W.g.reduce((s, x) => s + x[k].length, 0); },
   html() { const s = W.c("spikes"), r = W.c("rests"), e = W.c("eles"), x = W.g.reduce((q, g) => q + g.rests.reduce((a, b) => a + b.extra, 0), 0), any = (s && W.use.spikes) || (r && W.use.rests) || (e && W.use.eles);
-    return { head: head("ניקוי GPS", s + r + e ? "מסומן על המפה" : "ההקלטה נקייה", s + r + e ? { ok: "ניקוי", okDis: !any } : {}), body: s + r + e ? sw("spikes", W.use.spikes && s, `קפיצות הצידה: ${n(s)}`, "נקודות שזינקו וחזרו ברגע", !s) + sw("rests", W.use.rests && r, `סיבובים בזמן מנוחה: ${n(r)}`, r ? `הוסיפו ${km(x)} שלא הלכתם` : "", !r) + sw("eles", W.use.eles && e, `קפיצות בגובה: ${n(e)}`, "", !e) + `<p class="note">ההקלטה המקורית נשמרת ואפשר לחזור אליה.</p>` : `<p class="note">לא נמצאו קפיצות, סיבובים במקום או גבהים שגויים${W.g.length ? "" : ". הבדיקה פועלת רק על קטעים מוקלטים"}.</p>` }; },
+    return { head: head("ניקוי הקלטה", s + r + e ? "מסומן על המפה" : "ההקלטה נקייה", s + r + e ? { ok: "ניקוי", okDis: !any } : {}), body: `<div class="tip" style="margin:0 0 6px">בהקלטה בשטח ה־GPS טועה לפעמים: הקו קופץ הצידה, או מסתובב במקום כשנחים, והמרחק והעלייה יוצאים גדולים מדי. כאן מוחקים את הטעויות האלה.</div>` + (s + r + e ? sw("spikes", W.use.spikes && s, `קפיצות הצידה: ${n(s)}`, "נקודות שזינקו וחזרו ברגע", !s) + sw("rests", W.use.rests && r, `סיבובים בזמן מנוחה: ${n(r)}`, r ? `הוסיפו ${km(x)} שלא הלכתם` : "", !r) + sw("eles", W.use.eles && e, `קפיצות בגובה: ${n(e)}`, "", !e) + `<p class="note">ההקלטה המקורית נשמרת ואפשר לחזור אליה.</p>` : `<p class="note">לא נמצאו קפיצות, סיבובים במקום או גבהים שגויים${W.g.length ? "" : ". הבדיקה פועלת רק על קטעים מוקלטים"}.</p>`) }; },
   draw() { setSrc("spots", fc(W.g.flatMap(g => [...g.spikes.map(s => ptf(s.p, { c: "#dc2626" })), ...g.rests.map(s => ptf(s.p, { c: "#ea580c" }))]))); },
   leave() { W = null; }, sw: { spikes(v) { W.use.spikes = v; }, rests(v) { W.use.rests = v; }, eles(v) { W.use.eles = v; } },
-  acts: { ok() { const on = new Set(W.g.filter(g => g.spikes.length + g.rests.length + g.eles.length).map(g => g.i)), cs = W.r.clips.map((c, i) => on.has(i) ? { ...M.mkClip("clean", SM.cleanGps(c.pts, W.use)), orig: [c] } : c), d = M.flat(W.t).len, x = M.setClips(W.t, cs); commit(withTrack(x), "ניקוי GPS", { msg: `ההקלטה נוקתה. המרחק השתנה ב־${km(Math.abs(d - M.flat(x).len))}` }); closeMode(); } },
+  acts: { ok() { const on = new Set(W.g.filter(g => g.spikes.length + g.rests.length + g.eles.length).map(g => g.i)), cs = W.r.clips.map((c, i) => on.has(i) ? { ...M.mkClip("clean", SM.cleanGps(c.pts, W.use)), orig: [c] } : c), d = M.flat(W.t).len, x = M.setClips(W.t, cs); commit(withTrack(x), "ניקוי הקלטה", { msg: `ההקלטה נוקתה. המרחק השתנה ב־${km(Math.abs(d - M.flat(x).len))}` }); closeMode(); } },
 };
 
 // ================= השוואה =================
@@ -290,16 +353,19 @@ modes.details = {
   leave() { I = null; },
   html() {
     const t = T(), f = M.flat(t), s = stats(f), e = eles(f), mv = t.clips.every(c => c.kind === "rec" || c.kind === "clean") ? G.movingHours(f.pts) : null; let mg = 0; for (let d = 0; d < f.len; d += Math.max(30, f.len / 500)) mg = Math.max(mg, Math.abs(G.gradeAt(f.cum, e, G.lowerIdx(f.cum, d))));
-    const [hh, mm] = I.at.split(":").map(Number), st = new Date(); st.setHours(hh, mm, 0, 0); if (st < Date.now()) st.setDate(st.getDate() + 1); const fin = new Date(+st + s.h * 36e5), sun = G.sunTimes(st, f.pts[0][0], f.pts[0][1]).set, tm = d => n(d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })), late = fin > new Date(+sun - 30 * 6e4), so = SM.selfOverlap(f), un = t.clips.filter(c => c.kind === "terrain").reduce((q, c) => q + G.lineLen(c.pts), 0);
+    const [hh, mm] = I.at.split(":").map(Number), st = new Date(); st.setHours(hh, mm, 0, 0); if (st < Date.now()) st.setDate(st.getDate() + 1); const fin = new Date(+st + s.h * 36e5), sun = G.sunTimes(st, f.pts[0][0], f.pts[0][1]).set, tm = d => n(d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })), late = fin > new Date(+sun - 30 * 6e4), so = SM.selfOverlap(f), un = t.clips.reduce((q, c) => q + (c.kind === "terrain" ? G.lineLen(c.pts) : c.est || 0), 0);
     const z = (m, cls, l) => m?.size ? `<div class="${cls}">${l} ${[...m].map(([k, v]) => `${esc(k)} (${km(v)})`).join(", ")}</div>` : "";
-    return { head: head(esc(t.name), "פרטי המסלול"), body: `<div class="tiles"><div><small>מרחק</small><b>${km(s.dist)}</b></div><div><small>עלייה</small><b>${mt(s.up)}</b></div><div><small>ירידה</small><b>${mt(s.down)}</b></div><div><small>נקודה גבוהה</small><b>${s.max == null ? "—" : mt(s.max)}</b></div><div><small>נקודה נמוכה</small><b>${s.min == null ? "—" : mt(s.min)}</b></div><div><small>שיפוע מרבי</small><b>${n(Math.round(mg) + "%")}</b></div></div>
+    const tile = (i, l, v) => `<div><small>${ic(i)}${l}</small><b>${v}</b></div>`, at = e => s.h * S.eff / e;
+    return { head: head(esc(t.name), "פרטי המסלול"), body: `<div class="tiles">${tile("dist", "מרחק", km(s.dist))}${tile("climb", "עלייה", mt(s.up))}${tile("drop", "ירידה", mt(s.down))}${tile("peak", "נקודה גבוהה", s.max == null ? "—" : mt(s.max))}${tile("low", "נקודה נמוכה", s.min == null ? "—" : mt(s.min))}${tile("slope", "שיפוע מרבי", n(Math.round(mg) + "%"))}</div>
       ${z(I.z?.mil, "bad", "עובר בשטח אש:")}${un ? `<div class="warn">${km(un)} לפי ניתוח שטח לא מאומת.</div>` : ""}
-      <h4 style="margin-top:12px">קצב הליכה</h4><div class="seg">${[[.75, "רגוע"], [1, "רגיל"], [1.25, "מהיר"]].map(([v, l]) => `<button data-act="pace" data-v="${v}" aria-pressed="${S.pace === v}">${l}</button>`).join("")}</div>
-      <div class="row" style="margin-top:6px;cursor:default"><span>יציאה ב־<input type="time" id="i-at" value="${I.at}" aria-label="שעת יציאה"></span><span>סיום סביב <b>${tm(fin)}</b></span></div><div class="${late ? "warn" : "tip"}">השקיעה ב־${tm(sun)}. ${late ? "הסיום קרוב לחושך או אחריו." : `נשארות ${hm((sun - fin) / 36e5)} שעות אור.`} החישוב בלי הפסקות.</div>${mv ? `<p class="note">בהקלטה עצמה זמן התנועה היה ${hm(mv)} שעות, בלי עצירות.</p>` : ""}${so > .08 ? `<p class="note">${n(Math.round(so * 200 > 100 ? 100 : so * 200) + "%")} מהדרך הולכים פעמיים, הלוך וחזור.</p>` : ""}
-      ${z(I.z?.nr, "tip", "בתוך שמורות:")}${I.pois?.length ? `<h4 style="margin-top:12px">בדרך</h4><ul class="list">${I.pois.map((p, i) => `<li><button data-act="go" data-v="${i}"><b>${esc(p.name)}</b><small>ק״מ ${n((p.d / 1000).toFixed(1))}</small></button><button class="rb" data-act="must" data-v="${i}" aria-label="סימון ${esc(p.name)} כנקודת חובה">${ic("lock")}</button></li>`).join("")}</ul>` : ""}<p class="note">הזמן מכויל לפי Mapy: 24 מסלולי הליכה שנמדדו שם, בסטייה ממוצעת של 2%. שמורות ושטחי אש מ־OpenStreetMap, לא מידע רשמי.</p>` };
+      <h4 style="margin-top:12px">קצב הליכה ממוצע במסלול הזה</h4><div class="seg two">${[[.75, "רגוע"], [1, "רגיל"], [1.25, "מהיר"]].map(([v, l]) => `<button data-act="pace" data-v="${v}" aria-pressed="${S.eff === v}"><b>${l}</b><small>${n((s.dist / 1000 / (at(v) || 1)).toFixed(1))} קמ״ש</small></button>`).join("")}</div>
+      <div class="trip"><label><small>יציאה</small><b class="n">${I.at}</b><input type="time" id="i-at" value="${I.at}" aria-label="שעת יציאה"></label><div class="trl"><span>${ic("clock")}${hm(s.h)} שע׳</span></div><div><small>סיום</small><b>${tm(fin)}</b></div></div>
+      <div class="${late ? "warn" : "tip"}">השקיעה ב־${tm(sun)}. ${late ? "הסיום קרוב לחושך או אחריו." : `יישארו ${hm((sun - fin) / 36e5)} שעות אור.`} בלי זמן להפסקות.</div>
+      <button class="lnk" data-act="mypace"><span>הקצב האישי שלי: ${n(S.kmh.toFixed(1))} קמ״ש במישור. שינוי</span></button>${mv ? `<p class="note">בהקלטה עצמה זמן התנועה היה ${hm(mv)} שעות, בלי עצירות.</p>` : ""}${so > .08 ? `<p class="note">${n(Math.round(so * 200 > 100 ? 100 : so * 200) + "%")} מהדרך הולכים פעמיים, הלוך וחזור.</p>` : ""}
+      ${z(I.z?.nr, "tip", "בתוך שמורות:")}${I.pois?.length ? `<h4 style="margin-top:12px">בדרך</h4><ul class="list">${I.pois.map((p, i) => `<li><button data-act="go" data-v="${i}"><b>${esc(p.name)}</b><small>ק״מ ${n((p.d / 1000).toFixed(1))}</small></button><button class="rb" data-act="must" data-v="${i}" aria-label="סימון ${esc(p.name)} כנקודת חובה">${ic("lock")}</button></li>`).join("")}</ul>` : ""}${I.z?.mil?.size || I.z?.nr?.size ? `<p class="note">שמורות ושטחי אש מ־OpenStreetMap, לא מידע רשמי.</p>` : ""}` };
   },
   bind(B) { B.querySelector("#i-at").onchange = e => { if (e.target.value) { I.at = e.target.value; render(); } }; },
-  acts: { pace(e) { S.pace = +e.dataset.v; localStorage.setItem("tf_pace", S.pace); render(); }, go(e) { const p = I.pois[+e.dataset.v]; S.map.easeTo({ center: p.p, zoom: 15, offset: [0, -innerHeight * .2] }); }, must(e) { const p = I.pois[+e.dataset.v]; if (P().waypoints.some(w => G.hav(w.p, p.p) < 30)) return toast("הנקודה כבר מסומנת"); commit({ ...P(), waypoints: [...P().waypoints, { id: M.uid(), p: [...p.p, null], name: p.name, desc: "", lock: true }] }, "נקודת חובה", { msg: `${esc(p.name)} סומנה כנקודת חובה` }); } },
+  acts: { pace(e) { S.eff = +e.dataset.v; localStorage.setItem("tf_pace", S.eff); render(); }, mypace() { setMode("menu", { tab: "s" }); }, go(e) { const p = I.pois[+e.dataset.v]; S.map.easeTo({ center: p.p, zoom: 15, offset: [0, -innerHeight * .2] }); }, must(e) { const p = I.pois[+e.dataset.v]; if (P().waypoints.some(w => G.hav(w.p, p.p) < 30)) return toast("הנקודה כבר מסומנת"); commit({ ...P(), waypoints: [...P().waypoints, { id: M.uid(), p: [...p.p, null], name: p.name, desc: "", lock: true }] }, "נקודת חובה", { msg: `${esc(p.name)} סומנה כנקודת חובה` }); } },
 };
 async function poisOn(t) { const fcx = await loadData("pois").catch(() => null); if (!fcx) return []; const f = M.flat(t), b = G.bbox(f.pts, 200), o = []; for (const x of fcx.features) { const p = x.geometry.coordinates; if (!x.properties.name || p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]) continue; const q = G.nearestOn(p, f.pts, f.cum); if (q.dist < 130) o.push({ p, name: x.properties.name, d: q.d }); } return o.sort((a, c) => a.d - c.d).slice(0, 30); }
 
@@ -308,27 +374,32 @@ let E = null; const clean = s => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").r
 modes.export = {
   enter() { const t = T(); E = { name: t.name, fmt: "gpx", all: false, times: true, wps: true }; if (P().waypoints.length === 0) E.wps = false; },
   html() {
-    const v = E.all ? P().tracks.filter(t => !t.hidden) : [T()], segs = v.map(M.segments), hasT = segs.some(s => s.some(q => q.some(p => p[3] != null))), okT = segs.every(F.timesOk), g = v.reduce((s, t) => s + M.flat(t).gaps.length, 0), un = v.some(t => t.clips.some(c => c.kind === "terrain")), many = P().tracks.filter(t => !t.hidden).length > 1;
-    return { head: head("שיתוף המסלול"), body: `<label><h4>שם</h4><input class="inp" id="e-n" value="${esc(E.name)}" maxlength="80" enterkeyhint="done"></label><div class="btns"><button class="primary" data-act="share">${ic("share")}וואטסאפ ושיתוף</button><button class="btn" data-act="save" style="flex:.55">${ic("down")}הורדה</button></div>
+    const v = E.all ? P().tracks.filter(t => !t.hidden) : [T()], segs = v.map(M.segments), hasT = segs.some(s => s.some(q => q.some(p => p[3] != null))), okT = segs.every(F.timesOk), g = v.reduce((s, t) => s + M.flat(t).gaps.length, 0), un = v.some(t => t.clips.some(c => c.kind === "terrain" || c.est)), many = P().tracks.filter(t => !t.hidden).length > 1;
+    const ed = !E.all && changed(T()); return { head: head("שיתוף המסלול", ed ? "כמו שהוא עכשיו, כולל כל השינויים" : ""), body: `<label><h4>שם</h4><input class="inp" id="e-n" value="${esc(E.name)}" maxlength="80" enterkeyhint="done"></label><div class="btns"><button class="primary" data-act="share">${ic("share")}וואטסאפ ושיתוף</button><button class="btn" data-act="save" style="flex:.55">${ic("down")}הורדה</button></div>
       ${g ? `<div class="warn">יש ${g === 1 ? "פער אחד" : `${n(g)} פערים`} במסלול. הקובץ תקין, אבל באפליקציות אחרות הקו יופיע קטוע.</div>` : ""}${un ? `<div class="warn">המסלול כולל קטע מחושב שלא אומת בשטח. זה ייכתב גם בתיאור הקובץ.</div>` : ""}
       <h4 style="margin-top:12px">סוג הקובץ</h4><div class="seg">${[["gpx", "GPX"], ["kml", "KML"], ["geojson", "GeoJSON"]].map(([k, l]) => `<button data-act="fmt" data-v="${k}" aria-pressed="${E.fmt === k}">${l}</button>`).join("")}</div>
-      ${many ? sw("all", E.all, "כל המסלולים המוצגים", "קובץ אחד עם כמה מסלולים") : ""}${wpsFor(v).length ? sw("wps", E.wps, "כולל נקודות מסומנות") : ""}${hasT && E.fmt === "gpx" ? sw("times", E.times && okT, "זמני ההקלטה", okT ? "כבו אם לא רוצים לשתף מתי הלכתם" : "הוסרו: אחרי שינוי הסדר או הוספת קטעים הם כבר לא רציפים", !okT) : ""}` };
+      ${many ? sw("all", E.all, "כל המסלולים המוצגים", "קובץ אחד עם כמה מסלולים") : ""}${wpsFor(v).length ? sw("wps", E.wps, "כולל נקודות מסומנות") : ""}${hasT && E.fmt === "gpx" ? sw("times", E.times && okT, "זמני ההקלטה", okT ? "כבו אם לא רוצים לשתף מתי הלכתם" : "הוסרו: אחרי שינוי הסדר או הוספת קטעים הם כבר לא רציפים", !okT) : ""}${ed ? `<button class="lnk" data-act="orig">${ic("file")}שיתוף קובץ המקור, בלי השינויים</button>` : ""}` };
   },
   bind(B) { B.querySelector("#e-n").oninput = e => E.name = e.target.value; }, sw: { all(v) { E.all = v; }, wps(v) { E.wps = v; }, times(v) { E.times = v; } },
   acts: {
     fmt(e) { E.fmt = e.dataset.v; render(); }, save() { const f = makeFile(); download(f); done(); toast(`הקובץ ${esc(f.name)} ירד למכשיר`); },
-    async share() {
-      const f = makeFile(); let can = false; try { can = !!navigator.canShare?.({ files: [f] }); } catch {}
-      if (can) try { await navigator.share({ files: [f], title: E.name }); return done(); } catch (e) { if (e.name === "AbortError") return; }
-      download(f); done(); setMode("sent", { f });
-    },
+    orig() { send(origFile()); }, share() { send(makeFile()); },
   },
 };
+async function send(f) {
+      let can = false; try { can = !!navigator.canShare?.({ files: [f] }); } catch {}
+      if (can) try { await navigator.share({ files: [f], title: E.name }); return done(); } catch (e) { if (e.name === "AbortError") return; }
+      download(f); done(); setMode("sent", { f });
+}
+function origFile() {                          // הקווים, הגבהים והזמנים כמו שנקראו מהקובץ שנפתח
+  const ids = new Set(T().srcs), L = Object.entries(P().sources).filter(([id]) => ids.has(id)).map(([, s]) => s), name = L.length === 1 ? L[0].name || "מסלול" : "מקור " + T().name, d = { name, desc: "", tracks: L.map(s => ({ name: s.name, segs: s.segs })), waypoints: [], times: "auto" };
+  const [txt, mime] = E.fmt === "kml" ? [F.toKml(d), "application/vnd.google-earth.kml+xml"] : E.fmt === "geojson" ? [F.toGeoJson(d), "application/geo+json"] : [F.toGpx(d), "application/gpx+xml"]; return new File([txt], `${clean(name)} (מקור).${E.fmt}`, { type: mime });
+}
 let Z = null; modes.sent = { enter(d) { Z = d; }, html: () => ({ head: head("הקובץ ירד למכשיר"), body: `<div class="tip">הדפדפן הזה לא מאפשר לשלוח קובצי ${esc(Z.f.name.split(".").pop().toUpperCase())} ישירות לאפליקציה אחרת, לכן שמרנו אותו במכשיר.</div><p style="font-size:14px;line-height:1.6">בוואטסאפ: פותחים שיחה, לוחצים על צירוף, בוחרים <b>מסמך</b> ואז את <b dir="auto">${esc(Z.f.name)}</b> מתיקיית ההורדות.</p><div class="btns"><a class="btn" href="https://wa.me/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">פתיחת וואטסאפ</a><button class="btn" data-act="again">${ic("down")}הורדה שוב</button></div>` }), acts: { again() { download(Z.f); } } };
 // בפרויקט עם כמה מסלולים, קובץ של מסלול אחד מקבל רק את הנקודות שלידו
 const wpsFor = v => P().tracks.length < 2 || v.length === P().tracks.length ? P().waypoints : P().waypoints.filter(w => v.some(t => { const f = M.flat(t); return G.nearestOn(w.p, f.pts, f.cum).dist < 500; }));
 export function makeFile() {
-  const v = E.all ? P().tracks.filter(t => !t.hidden) : [T()], name = E.name.trim() || "מסלול", un = v.some(t => t.clips.some(c => c.kind === "terrain")), d = { name, desc: un ? "כולל קטע תכנון מחושב מחוץ לשביל, שלא אומת בשטח." : "", tracks: v.map(t => ({ name: E.all ? t.name : name, segs: M.segments(t) })), waypoints: E.wps ? wpsFor(v) : [], times: E.times ? "auto" : false };
+  const v = E.all ? P().tracks.filter(t => !t.hidden) : [T()], name = E.name.trim() || "מסלול", un = v.some(t => t.clips.some(c => c.kind === "terrain" || c.est)), d = { name, desc: un ? "כולל קטע תכנון מחושב מחוץ לשביל, שלא אומת בשטח." : "", tracks: v.map(t => ({ name: E.all ? t.name : name, segs: M.segments(t) })), waypoints: E.wps ? wpsFor(v) : [], times: E.times ? "auto" : false };
   const [txt, mime] = E.fmt === "kml" ? [F.toKml(d), "application/vnd.google-earth.kml+xml"] : E.fmt === "geojson" ? [F.toGeoJson(d), "application/geo+json"] : [F.toGpx(d), "application/gpx+xml"];
   return new File([txt], `${clean(name)}.${E.fmt}`, { type: mime });
 }
@@ -347,15 +418,21 @@ modes.wp = {
   bind(B) { const i = B.querySelector("#w-n"); if (i) i.onchange = e => { if (e.target.value.trim()) upW({ name: e.target.value.trim() }, "שם נקודה"); }; }, sw: { lock(v) { upW({ lock: v }, "נקודת חובה"); } }, acts: { go() { const w = P().waypoints.find(w => w.id === Y); setMode("dest", { p: w.p.slice(0, 2), name: w.name, saved: true }); }, rm() { commit({ ...P(), waypoints: P().waypoints.filter(w => w.id !== Y) }, "הסרת נקודה", { msg: "הנקודה הוסרה" }); closeMode(); } },
 };
 const upW = (o, l) => commit({ ...P(), waypoints: P().waypoints.map(w => w.id === Y ? { ...w, ...o } : w) }, l, { sel: S.sel });
+const kmhT = () => `${n(S.kmh.toFixed(1))} <small>קמ״ש במישור</small>`;
+const kmhS = () => { const t = T(), f = t && M.flat(t), s = f && stats(f); return s ? `המסלול הפתוח, ${km(s.dist)}${s.ele ? ` עם ${n("↑" + Math.round(s.up))} ${n("↓" + Math.round(s.down))}` : ""}: כ־${hm(s.h)} שעות${S.eff === 1 ? "" : S.eff < 1 ? " בקצב רגוע" : " בקצב מהיר"}.` : `10 ק״מ במישור: כ־${hm(10 / S.kmh)} שעות.`; };
+const prefs = () => `<h4 style="margin-top:12px">קצב ההליכה שלי</h4><div class="st"><b id="s-kv">${kmhT()}</b></div><input type="range" id="s-k" min="2" max="7" step="0.1" value="${S.kmh.toFixed(1)}" aria-label="קצב הליכה אישי בקמ״ש"><p class="note" style="margin-top:0"><span id="s-kt">${kmhS()}</span><br>זה הקצב בדרך ישרה. עליות וירידות מוסיפות זמן, וגם הזמן שנשאר עד הסוף מחושב כך.</p>
+  <h4 style="margin-top:14px">גודל הכפתורים והכיתוב</h4><div class="seg">${SIZES.map(([k, l]) => `<button data-act="size" data-v="${k}" aria-pressed="${size() === k}">${l}</button>`).join("")}</div>
+  <div style="margin-top:8px">${sw("split", S.splitAll, "פיצול גם במסלול שאני יוצר עכשיו", "בלי זה, הפיצול מופיע בקובץ שפתחתם, ובמסלול שלכם אחרי שפותחים אותו מהפרויקטים או שומרים גרסה")}</div>`;
 let R = null; const when = t => new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 modes.menu = {
-  async enter() { R = { tab: "p" }; await save(true); R.p = await DB.listProjects().catch(() => []); R.v = await DB.listVersions(P().id).catch(() => []); if (S.mode === "menu") render(); },
-  html() { return { head: head("הפרויקטים שלי", "נשמר אוטומטית במכשיר הזה"), body: `<div class="seg"><button data-act="tab" data-v="p" aria-pressed="${R.tab === "p"}">פרויקטים</button><button data-act="tab" data-v="v" aria-pressed="${R.tab === "v"}">גרסאות של הפרויקט</button></div>${R.tab === "p" ? `<label><h4 style="margin-top:10px">שם הפרויקט הפתוח</h4><input class="inp" id="p-n" value="${esc(P().name)}" maxlength="80" enterkeyhint="done"></label><ul class="list" style="margin-top:6px">${(R.p || []).filter(x => x.id !== P().id && x.n).map(x => `<li><button data-act="load" data-v="${x.id}"><b>${esc(x.name)}</b><small>${n(x.n)} מסלולים · ${n(when(x.updated))}</small></button><button class="rb" data-act="del" data-v="${x.id}" aria-label="מחיקת ${esc(x.name)}">${ic("del")}</button></li>`).join("")}</ul><div class="btns"><button class="btn" data-act="new">${ic("page")}מסלול חדש</button><button class="btn" data-act="intro">${ic("info")}מה אפשר לעשות כאן</button></div>` : `<ul class="list" style="margin-top:6px">${(R.v || []).map((x, i) => `<li><button data-act="ver" data-v="${i}"><b>${esc(x.label)}</b><small>${n(when(x.t))}</small></button></li>`).join("") || '<p class="note">עוד אין גרסאות. גרסה נשמרת בפתיחת קובץ, בשיתוף ואחרי כל כמה פעולות.</p>'}</ul><div class="btns"><button class="btn" data-act="snap">${ic("restore")}שמירת גרסה עכשיו</button></div>`}` }; },
-  bind(B) { const i = B.querySelector("#p-n"); if (i) i.onchange = e => { if (e.target.value.trim()) quiet({ ...P(), name: e.target.value.trim() }); }; },
+  async enter(o) { R = { tab: o?.tab || "p" }; await save(true); R.p = await DB.listProjects().catch(() => []); R.v = await DB.listVersions(P().id).catch(() => []); if (S.mode === "menu") render(); },
+  html() { return { head: R.tab === "s" ? head("הגדרות אישיות", "נשמרות במכשיר הזה") : head("הפרויקטים שלי", "נשמר אוטומטית במכשיר הזה"), body: `<div class="seg"><button data-act="tab" data-v="p" aria-pressed="${R.tab === "p"}">פרויקטים</button><button data-act="tab" data-v="v" aria-pressed="${R.tab === "v"}">גרסאות</button><button data-act="tab" data-v="s" aria-pressed="${R.tab === "s"}">${ic("gear")}הגדרות</button></div>${R.tab === "s" ? prefs() : R.tab === "p" ? `<label><h4 style="margin-top:10px">שם הפרויקט הפתוח</h4><input class="inp" id="p-n" value="${esc(P().name)}" maxlength="80" enterkeyhint="done"></label><ul class="list" style="margin-top:6px">${(R.p || []).filter(x => x.id !== P().id && x.n).map(x => `<li><button data-act="load" data-v="${x.id}"><b>${esc(x.name)}</b><small>${n(x.n)} מסלולים · ${n(when(x.updated))}</small></button><button class="rb" data-act="del" data-v="${x.id}" aria-label="מחיקת ${esc(x.name)}">${ic("del")}</button></li>`).join("")}</ul><div class="btns"><button class="btn" data-act="new">${ic("page")}מסלול חדש</button><button class="btn" data-act="intro">${ic("info")}מה אפשר לעשות כאן</button></div>` : `<ul class="list" style="margin-top:6px">${(R.v || []).map((x, i) => `<li><button data-act="ver" data-v="${i}"><b>${esc(x.label)}</b><small>${n(when(x.t))}</small></button></li>`).join("") || '<p class="note">עוד אין גרסאות. גרסה נשמרת בפתיחת קובץ, בשיתוף ואחרי כל כמה פעולות.</p>'}</ul><div class="btns"><button class="btn" data-act="snap">${ic("restore")}שמירת גרסה עכשיו</button></div>`}` }; },
+  sw: { split(v) { S.splitAll = v; localStorage.setItem("tf_split", v ? "1" : "0"); } },
+  bind(B) { const r = B.querySelector("#s-k"); if (r) { r.oninput = () => { S.kmh = +r.value; localStorage.setItem("tf_kmh", S.kmh); B.querySelector("#s-kv").innerHTML = kmhT(); B.querySelector("#s-kt").innerHTML = kmhS(); }; } const i = B.querySelector("#p-n"); if (i) i.onchange = e => { if (e.target.value.trim()) quiet({ ...P(), name: e.target.value.trim() }); }; },
   acts: {
-    tab(e) { R.tab = e.dataset.v; render(); }, new() { freshStart(); }, intro() { closeMode(); S.intro(); }, async load(e) { const r = await DB.loadProject(e.dataset.v); if (r) openProject(r.p, r.hist); },
+    tab(e) { R.tab = e.dataset.v; render(); }, size(e) { applySize(e.dataset.v); render(); }, new() { freshStart(); }, intro() { closeMode(); S.intro(); }, async load(e) { const r = await DB.loadProject(e.dataset.v); if (r) openProject(r.p, r.hist); },
     async del(e) { if (!e.dataset.sure) { e.dataset.sure = 1; e.style.background = "#fdecec"; e.style.color = "#b42318"; toast("לחיצה נוספת תמחק את הפרויקט לצמיתות", { ms: 3000 }); setTimeout(() => { delete e.dataset.sure; e.style = ""; }, 3000); return; } await DB.deleteProject(e.dataset.v); R.p = await DB.listProjects(); render(); toast("הפרויקט נמחק"); },
-    async snap() { await DB.addVersion(P(), "גרסה שמורה", false); R.v = await DB.listVersions(P().id); render(); }, ver(e) { const v = R.v[+e.dataset.v]; commit(v.p, "חזרה לגרסה", { msg: "חזרנו לגרסה מ־" + n(when(v.t)), head: 0 }); closeMode(); },
+    async snap() { for (const t of P().tracks) S.made.delete(t.id); await DB.addVersion(P(), "גרסה שמורה", false); R.v = await DB.listVersions(P().id); render(); }, ver(e) { const v = R.v[+e.dataset.v]; commit(v.p, "חזרה לגרסה", { msg: "חזרנו לגרסה מ־" + n(when(v.t)), head: 0 }); closeMode(); },
   },
 };
 // מסך נקי: מה שפתוח נשמר קודם, ורק אז מתחילים ריק. אם השמירה נכשלה לא מנקים כלום
@@ -364,17 +441,17 @@ export async function freshStart() {
   if (await save(true) === false) return toast("המסלול הפתוח לא נשמר בדפדפן הזה, ולכן לא ניקינו. הורידו אותו דרך שיתוף, ואז נסו שוב", { err: true });
   if (P() !== old) return; S.board = null; openProject(M.newProject()); toast(`המסך נקי. ״${esc(old.name)}״ נשמר בפרויקטים שלי`, { act: "להחזיר", fn: () => openProject(old, h), ms: 9000 });
 }
-export function openProject(p, hist) { S.h = new M.History(p, hist); S.sel = S.pick = null; S.head = 0; setMode("edit"); save(); const a = p.tracks.filter(t => !t.hidden).map(t => M.flat(t).pts); if (a.length && S.map) fit(a); }
+export function openProject(p, hist) { S.made.clear(); S.h = new M.History(p, hist); S.sel = S.pick = null; S.head = 0; setMode("edit"); save(); const a = p.tracks.filter(t => !t.hidden).map(t => M.flat(t).pts); if (a.length && S.map) fit(a); }
 
 // ================= להגיע לנקודה: מתחילים איפה שרוצים, ומקבלים את אותן חלופות של חיבור =================
 let GO = null;
 export const locate = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok([p.coords.longitude, p.coords.latitude]), e => no(new Error(e.code === 1 ? "אין הרשאה למיקום. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה" : "המיקום לא נמצא. נסו שוב תחת שמיים פתוחים")), { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 }) : no(new Error("אין במכשיר הזה שירות מיקום")));
 modes.dest = {
-  enter(d) { GO = { ...d, pick: false }; const t = T(), f = t && !t.hidden && M.flat(t); if (f) { GO.q = G.nearestOn(GO.p, f.pts, f.cum); GO.end = G.hav(f.pts[f.pts.length - 1], GO.p); if (GO.q.dist < 60000) fit([[GO.p, G.pointAt(f.pts, f.cum, GO.q.d)]], 14.5); else fit([[GO.p]], 13.5); } else fit([[GO.p]], 13.5); },
+  enter(d) { GO = { ...d, pick: false }; const my = GO; describe(GO.p).then(x => { if (GO !== my) return; GO.d = x; if (!GO.name) GO.name = x.title; render(); }, () => {}); const t = T(), f = t && !t.hidden && M.flat(t); if (f) { GO.q = G.nearestOn(GO.p, f.pts, f.cum); GO.end = G.hav(f.pts[f.pts.length - 1], GO.p); if (GO.q.dist < 60000) fit([[GO.p, G.pointAt(f.pts, f.cum, GO.q.d)]], 14.5); else fit([[GO.p]], 13.5); } else fit([[GO.p]], 13.5); },
   leave() { GO = null; hideToast(); },
   html() {
     const t = T(), has = GO.q, r = (a, i, l, s) => `<li><button data-act="${a}"><span class="li">${ic(i)}<b>${l}</b></span><small>${s}</small></button></li>`, ll = `${GO.p[1].toFixed(5)}, ${GO.p[0].toFixed(5)}`;
-    return { head: head(esc(GO.name || "נקודת ציון"), GO.name === ll ? "" : n(ll)), body: GO.pick ? `<div class="tip">הקישו על המפה במקום שממנו יוצאים.</div><div class="btns"><button class="btn" data-act="nopick">חזרה</button></div>` : `<h4>מאיפה יוצאים?</h4><ul class="list">${r("me", "me", "מהמיקום שלי", GO.busy ? spin : "")}${r("map", "pin", "ממקום שאבחר במפה", "")}${has ? r("tail", "exit", `מהסוף של ${esc(t.name)}`, `${km(GO.end)} בקו אווירי`) + (GO.end - GO.q.dist > 100 ? r("near", "split", "מהמקום הכי קרוב במסלול", `ק״מ ${n((GO.q.d / 1000).toFixed(1))} · ${km(GO.q.dist)}`) : "") : ""}</ul><div class="btns">${GO.saved ? "" : `<button class="btn" data-act="save">${ic("lock")}לסמן במפה</button>`}<button class="btn" data-act="cp">${ic("copy")}העתקת הנ״צ</button></div>` };
+    return { head: head(esc(GO.name || "נקודת ציון"), GO.name === ll ? "" : GO.d && GO.d.full !== GO.name ? esc(GO.d.full) : n(ll)), body: GO.pick ? `<div class="tip">הקישו על המפה במקום שממנו יוצאים.</div><div class="btns"><button class="btn" data-act="nopick">חזרה</button></div>` : `<div class="tools four">${[["wa", "wa", "וואטסאפ"], ["shr", "share", "שיתוף"], ["cp", "copy", "העתקה"], ...(GO.saved ? [] : [["save", "lock", "לסמן במפה"]])].map(([a, i, l]) => `<button class="t" data-act="${a}">${ic(i)}<span>${l}</span></button>`).join("")}</div><h4 style="margin-top:8px">להגיע לכאן. מאיפה יוצאים?</h4><ul class="list">${r("me", "me", "מהמיקום שלי", GO.busy ? spin : "")}${r("map", "pin", "ממקום שאבחר במפה", "")}${has ? r("tail", "exit", `מהסוף של ${esc(t.name)}`, `${km(GO.end)} בקו אווירי`) + (GO.end - GO.q.dist > 100 ? r("near", "split", "מהמקום הכי קרוב במסלול", `ק״מ ${n((GO.q.d / 1000).toFixed(1))} · ${km(GO.q.dist)}`) : "") : ""}</ul>` };
   },
   draw() { overlay.forEach(m => m.remove()); overlay.length = 0; if (!GO.saved) { const el = document.createElement("div"); el.className = "destm"; el.innerHTML = ic("pin"); mark(GO.p, el, { anchor: "bottom" }); } },
   tap(ll) { if (GO.pick) way([ll.lng, ll.lat]); },
@@ -382,14 +459,16 @@ modes.dest = {
     async me() { const z = GO; z.busy = true; render(); try { const p = await locate(); if (GO === z) way(p); } catch (e) { if (GO === z) { z.busy = false; render(); toast(e.message, { err: true }); } } },
     map() { GO.pick = true; render(); }, nopick() { GO.pick = false; render(); }, tail() { const p = M.flat(T()).pts; way(p[p.length - 1], true); }, near() { const f = M.flat(T()); way(G.pointAt(f.pts, f.cum, GO.q.d)); },
     save() { const w = { id: M.uid(), p: [...GO.p, null], name: GO.name || "נקודת ציון", desc: "", lock: false }; commit({ ...P(), waypoints: [...P().waypoints, w] }, "סימון נקודה", { msg: "הנקודה סומנה במפה" }); GO.saved = true; render(); },
-    async cp() { try { await navigator.clipboard.writeText(`${GO.p[1].toFixed(6)}, ${GO.p[0].toFixed(6)}`); toast("הנ״צ הועתק"); } catch { toast("ההעתקה נחסמה בדפדפן", { err: true }); } },
+    wa() { window.open("https://wa.me/?text=" + encodeURIComponent(placeText()), "_blank", "noopener"); }, async shr() { const text = placeText(); if (navigator.share) try { await navigator.share({ text }); return; } catch (e) { if (e.name === "AbortError") return; } modes.dest.acts.cp(); },
+    async cp() { try { await navigator.clipboard.writeText(placeText()); toast("המיקום הועתק, עם הנ״צ ועם קישורים ל־Waze ול־Google Maps"); } catch { toast("ההעתקה נחסמה בדפדפן", { err: true }); } },
   },
 };
+const placeText = () => { const nm = GO.name && !/^-?\d+\.\d+, /.test(GO.name) ? GO.name : "", full = GO.d?.full || ""; return shareText(GO.p, nm && full && !full.includes(nm) ? `${nm} (${full})` : full || nm); };
 function way(from, append) {
   const { p, name, saved } = GO, to = [p[0], p[1], null], nm = name || "נקודת ציון", D = G.hav(from, to); if (D < 15) return toast("כבר נמצאים בנקודה הזו");
   const pin = q => saved || q.waypoints.some(w => G.hav(w.p, p) < 15) ? q : { ...q, waypoints: [...q.waypoints, { id: M.uid(), p: to, name: nm, desc: "", lock: false }] };
   setMode("connect", { okl: "לבחור", title: /^-?\d+\.\d+, /.test(nm) ? "הדרך לנקודת הציון" : `הדרך אל ${esc(nm)}`, sub: `${km(D)} בקו אווירי`, from, to, done(c) {
-    if (append) { const t = T(); commit(pin(withTrack(M.setClips(t, [...t.clips, c]))), "המשך לנקודה", {}); } else { const r = addTrack(`אל ${nm}`, [c]); commit(pin(r.p), "דרך לנקודה", { head: 0 }); }
+    if (append) { const t = T(); commit(pin(withTrack(M.setClips(t, [...t.clips, c]))), "המשך לנקודה", {}); } else { const r = addTrack(`אל ${nm}`, [c]); S.made.add(r.t.id); commit(pin(r.p), "דרך לנקודה", { head: 0 }); }
     closeMode(); fit([c.pts]); toast(append ? "המסלול ממשיך עד הנקודה" : "הדרך מוכנה", { act: "ניווט", fn: () => setMode("nav"), ms: 9000 });
   } });
 }

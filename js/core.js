@@ -3,7 +3,7 @@ import * as G from "./geo.js"; import * as M from "./model.js"; import { Timelin
 import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData } from "./mapbase.js";
 import { lesson, learn, tick, hop, hopValue } from "./teach.js"; import { sheet } from "./sheet.js";
 export const $ = id => document.getElementById(id);
-export const S = { h: null, sel: null, head: 0, pick: null, cands: null, mode: "edit", board: null, pace: +(localStorage.getItem("tf_pace") || 1), map: null, ready: false, showOrig: false, hideEdit: false };
+export const S = { h: null, sel: null, head: 0, pick: null, cands: null, mode: "edit", board: null, kmh: +(localStorage.getItem("tf_kmh") || 3.95), eff: +(localStorage.getItem("tf_pace") || 1), get pace() { return this.kmh / 3.95 * this.eff; }, made: new Set(), splitAll: localStorage.getItem("tf_split") === "1", map: null, ready: false, showOrig: false, hideEdit: false };
 export const P = () => S.h.now, T = () => P().tracks.find(t => t.id === P().active) || null;
 export const modes = { edit: {} };
 export const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -61,7 +61,7 @@ export const dropTrack = (id, p = P()) => { const tracks = p.tracks.filter(t => 
 export const freeColor = p => M.COLORS.find(c => !p.tracks.some(t => t.color === c)) || M.COLORS[p.tracks.length % M.COLORS.length];
 export function addTrack(name, clips, p = P(), extra = {}) { const t = M.mkTrack(name, clips, freeColor(p), extra); return { p: { ...p, tracks: [...p.tracks, t], active: t.id }, t }; }
 export const quiet = p => { S.h.now = p; save(); };       // שינוי שלא נכנס לביטול (בחירת מסלול פעיל, הסתרה)
-export function undo() { const l = S.h.undo(); if (!l) return; after("בוטל: " + l); } export function redo() { const l = S.h.redo(); if (!l) return; after("בוצע שוב: " + l); }
+export function undo() { if (modes[S.mode]?.undo) return modes[S.mode].undo(); const l = S.h.undo(); if (!l) return; after("בוטל: " + l); } export function redo() { if (modes[S.mode]?.redo) return modes[S.mode].redo(); const l = S.h.redo(); if (!l) return; after("בוצע שוב: " + l); }
 function after(m) { if (S.mode !== "edit") setMode("edit"); S.sel = S.pick = null; const t = T(); S.head = Math.min(S.head, t ? M.flat(t).len : 0); save(); render(true); toast(m, { ms: 2200 }); }
 export function activate(id) { if (P().active === id) return; S.tip = false; quiet({ ...P(), active: id }); S.sel = S.pick = null; S.head = 0; render(); }
 
@@ -70,8 +70,13 @@ export function setMode(name, data) {
   modes[S.mode]?.leave?.(); S.tip = false; S.hov = null; clearOverlays(); if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; S.sheet?.set("open", true); modes[name].enter?.(data); render();
 }
 export const closeMode = () => setMode("edit");
-export const head = (title, sub = "", { ok, okDis, back = true } = {}) => `${back ? `<button class="rb" data-act="close" aria-label="סגירה">${ic("x")}</button>` : ""}<div class="ttl">${title}${sub ? `<small>${sub}</small>` : ""}</div>${ok ? `<button class="pillb" data-act="ok" ${okDis ? "disabled" : ""}>${ic("check")}${ok}</button>` : ""}`;
+export const head = (title, sub = "", { ok, okDis, back = true, extra = "" } = {}) => `${back ? `<button class="rb" data-act="close" aria-label="סגירה">${ic("x")}</button>` : ""}<div class="ttl">${title}${sub ? `<small>${sub}</small>` : ""}</div>${extra}${ok ? `<button class="pillb" data-act="ok" ${okDis ? "disabled" : ""}>${ic("check")}${ok}</button>` : ""}`;
 export function clearOverlays() { for (const s of ["alts", "draft", "ghost", "spots"]) setSrc(s, fc([])); overlay.forEach(m => m.remove()); overlay.length = 0; S.showOrig = S.hideEdit = false; }
+export const backFwd = (b, f) => `<button class="rb" data-act="undo" ${b ? "" : "disabled"} aria-label="אחורה">${ic("undo")}</button><button class="rb" data-act="redo" ${f ? "" : "disabled"} aria-label="קדימה">${ic("redo")}</button>`;
+// גודל הכפתורים והכיתוב. בטלפון ברירת המחדל קטנה, כדי להשאיר מקום למפה
+export const SIZES = [["xs", "קטן מאוד", .72, .86], ["s", "קטן", .82, .92], ["m", "רגיל", 1, 1], ["l", "גדול", 1.12, 1.08]];
+export const size = () => localStorage.getItem("tf_size") || (Math.min(innerWidth, innerHeight) < 600 || matchMedia("(pointer: coarse)").matches ? "s" : "m");
+export function applySize(v) { if (v) localStorage.setItem("tf_size", v); const [, , u, f] = SIZES.find(x => x[0] === size()) || SIZES[2], r = document.documentElement.style; r.fontSize = 16 * u + "px"; r.setProperty("--f", f); document.documentElement.dataset.size = size(); } applySize();
 export const overlay = [];
 export function mark(ll, el, opt = {}) { const m = new maplibregl.Marker({ element: el, ...opt }).setLngLat([ll[0], ll[1]]).addTo(S.map); overlay.push(m); return m; }
 
@@ -133,6 +138,12 @@ function endIcons(map) {
 const endsF = () => { const t = T(); return t && !t.hidden && !S.hideEdit ? M.flat(t) : null; };
 const twin = f => { const a = f.pts[0], b = f.pts[f.pts.length - 1], p = S.map.project([a[0], a[1]]), q = S.map.project([b[0], b[1]]); return Math.hypot(p.x - q.x, p.y - q.y) < 19; };
 function drawEnds() { const f = endsF(), e = []; if (f) { const a = f.pts[0], b = f.pts[f.pts.length - 1]; S.twin = twin(f); if (S.twin) e.push(ptf(a, { i: "tf-both", z: 2 })); else e.push(ptf(b, { i: "tf-end", z: 1 }), ptf(a, { i: "tf-start", z: 2 })); } setSrc("ends", fc(e)); }
+// האם המסלול שונה מהקובץ שנפתח. השלמת גבהים או פיצול לא נחשבים שינוי
+const CH = new WeakMap(); export function changed(t) {
+  if (CH.has(t)) return CH.get(t); const o = origLines(t); let r = false;
+  if (o.length) { const same = (a, b) => a && b && Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7, one = L => { const q = []; for (const l of L) for (const p of l) if (!same(p, q[q.length - 1])) q.push(p); return q; }, a = one(o), b = one(t.clips.map(c => c.pts)); r = a.length !== b.length || a.some((p, i) => !same(p, b[i])); } CH.set(t, r); return r;
+}
+export const canSplit = t => !!t.srcs?.length || !S.made.has(t.id) || S.splitAll;
 export const origLines = t => { const ids = new Set(t.srcs || []); return Object.entries(P().sources).filter(([id]) => ids.has(id)).flatMap(([, s]) => s.segs); };
 function drawSel() {
   const t = T(), f = t && !t.hidden ? M.flat(t) : null, on = f && partial() && S.mode === "edit";
@@ -178,22 +189,22 @@ function liveStats(headOnly) {
     const q = stats(f, at, f.len); el.innerHTML = `<b><small>עד הסוף</small> ${km(q.dist)}</b><span>${q.ele ? `<span>${n("↑" + Math.round(q.up))}</span><span>${n("↓" + Math.round(q.down))}</span>` : ""}<span>כ־${hm(q.h)} שע׳</span></span>`; return;
   }
   const s = stats(f, a, b), more = $("pb").querySelector(".more"), N = 200; let mg = 0; if (more && s.ele) for (let i = 0; i <= N; i++) mg = Math.max(mg, Math.abs(G.gradeAt(f.cum, e, G.lowerIdx(f.cum, a + (b - a) * i / N))));
-  if (more) more.innerHTML = [["נקודה גבוהה", s.max == null ? "—" : `${n(Math.round(s.max))} מ׳`], ["נקודה נמוכה", s.min == null ? "—" : `${n(Math.round(s.min))} מ׳`], ["שיפוע מרבי", s.ele ? n(Math.round(mg) + "%") : "—"]].map(([l, x]) => `<div><small>${l}</small><b>${x}</b></div>`).join("");
+  if (more) more.innerHTML = [["peak", "נקודה גבוהה", s.max == null ? "—" : `${n(Math.round(s.max))} מ׳`], ["low", "נקודה נמוכה", s.min == null ? "—" : `${n(Math.round(s.min))} מ׳`], ["slope", "שיפוע מרבי", s.ele ? n(Math.round(mg) + "%") : "—"]].map(([i, l, x]) => `<div><small>${ic(i)}${l}</small><b>${x}</b></div>`).join("");
   el.innerHTML = `<b>${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${s.ele ? `<span>${n("↑" + Math.round(s.up))}</span><span>${n("↓" + Math.round(s.down))}</span>` : "<span>משלים גבהים…</span>"}<span>כ־${hm(s.h)} שע׳</span></span>`;
 }
 const tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
 let toolKey = "";
 function renderTools() {
-  const t = T(), f = M.flat(t), [a, b] = selR(), k = JSON.stringify([partial(), S.pick != null, t.id, !!S.board, M.canRestore(t, a, b), M.isLoop(t), f.gaps.length, t.clips.length > 1, P().tracks.length > 1]); if (k === toolKey && $("pb").querySelector(".tools")) return; toolKey = k;
+  const t = T(), f = M.flat(t), [a, b] = selR(), k = JSON.stringify([partial(), S.pick != null, t.id, changed(t), canSplit(t), t.clips.some(c => c.kind === "rec"), !!S.board, M.canRestore(t, a, b), M.isLoop(t), f.gaps.length, t.clips.length > 1, P().tracks.length > 1]); if (k === toolKey && $("pb").querySelector(".tools")) return; toolKey = k;
   const paste = S.board ? tb("paste", "paste", "הדבקה") : "", rest = M.canRestore(t, a, b) ? tb("restore", "restore", "להקלטה המקורית") : "";
   $("pb").innerHTML = `<div class="tools" role="toolbar">${partial()
-    ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + tb("clean", "clean", "ניקוי GPS") + paste + tb("unsel", "x", "ביטול בחירה")
-    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("split", "split", "פיצול") + tb("draw", "pen", "שרטוט") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("shorten", "ruler", "קיצור למרחק") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + tb("clean", "clean", "ניקוי GPS") + tb("exit", "exit", "יציאה לשביל") + rest + paste + tb("compare", "cmp", "השוואה למקור") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
+    ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + paste + tb("unsel", "x", "ביטול בחירה")
+    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("draw", "pen", "שרטוט") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("shorten", "ruler", "קיצור למרחק") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
 }
 export function render(animate) {
   const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
   if (S.mode === "edit") {
-    if (!t) { toolKey = ""; $("ph").innerHTML = `<div class="ttl">מתחילים מקובץ מסלול<small>GPX, KML, KMZ, TCX, FIT או GeoJSON</small></div>${S.h.past.length ? `<button class="rb" data-act="undo" aria-label="ביטול">${ic("undo")}</button>` : ""}`; $("pb").innerHTML = `<div class="body"><button class="primary" data-act="open">${ic("file")}פתיחת קובץ</button><div class="btns"><button class="btn" data-act="drawnew">${ic("pen")}שרטוט חדש</button><button class="btn" data-act="demo">${ic("path")}מסלול לדוגמה</button></div><div class="btns"><button class="btn" data-act="opennav">${ic("nav")}ניווט לפי קובץ</button><button class="btn" data-act="offmaps">${ic("down")}מפות בלי קליטה</button></div><p class="note">הגיע בוואטסאפ? שמרו אותו בקבצים או בהורדות, ואז בחרו אותו כאן. הקובץ נשאר במכשיר שלכם.</p></div>`; }
+    if (!t) { toolKey = ""; $("ph").innerHTML = `<div class="ttl">מסלול חדש<small>מציירים על המפה, או פותחים קובץ קיים</small></div>${S.h.past.length || S.h.next.length ? backFwd(S.h.past.length, S.h.next.length) : ""}`; $("pb").innerHTML = `<div class="body"><button class="primary" data-act="drawnew">${ic("pen")}יצירת מסלול חדש</button><div class="btns"><button class="btn" data-act="open">${ic("file")}פתיחת קובץ</button><button class="btn" data-act="demo">${ic("path")}מסלול לדוגמה</button></div><div class="btns"><button class="btn" data-act="opennav">${ic("nav")}ניווט לפי קובץ</button><button class="btn" data-act="offmaps">${ic("down")}מפות בלי קליטה</button></div><p class="note">קובץ מוואטסאפ: שומרים בקבצים או בהורדות, ופותחים מכאן. נקראים GPX, KML, KMZ, TCX, FIT ו־GeoJSON.</p></div>`; }
     else {
       const f = M.flat(t), last = S.h.past[S.h.past.length - 1]?.label, nx = S.h.next[S.h.next.length - 1]?.label;
       $("ph").innerHTML = `<div class="st" role="button" tabindex="0" data-act="details" title="פרטי המסלול" aria-label="פרטי המסלול"></div><button class="rb" data-act="undo" ${last ? `title="ביטול: ${esc(last)}"` : "disabled"} aria-label="ביטול">${ic("undo")}</button><button class="rb" data-act="redo" ${nx ? "" : "disabled"} aria-label="ביצוע חוזר">${ic("redo")}</button><button class="pillb" data-act="export">${ic("share")}שיתוף</button>`;

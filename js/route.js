@@ -1,5 +1,5 @@
 // שירותי ניתוב, הצמדה וגבהים
-import { hav, lineLen, bbox, simplify, lerpPt, densify, cumLen, nearestOn } from "./geo.js"; import { stitch, localMatch } from "./match.js";
+import { hav, lineLen, bbox, simplify, lerpPt, densify, cumLen, nearestOn, pointAt } from "./geo.js"; import { stitch, localMatch } from "./match.js";
 import { px, py } from "./terrain-core.js";
 const VH = "https://valhalla1.openstreetmap.de/", BR = "https://brouter.de/brouter";
 const net = async (url, opt = {}, ms = 15000) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { ...opt, signal: c.signal }); if (!r.ok) throw new Error("http " + r.status); return await r.json(); } finally { clearTimeout(t); } };
@@ -17,7 +17,7 @@ function dock(line, a, b) {
   return { line: l, stub: (s > 25 ? s : 0) + (e > 25 ? e : 0) };
 }
 export class RouteError extends Error {}
-export async function trailRoutes(stops, alternates = 2) {
+export async function trailRoutes(stops, alternates = 2, raw = false) {
   if (navigator.onLine === false) throw new RouteError("אין חיבור לרשת, ולכן אי אפשר לחפש שבילים");
   const a = stops[0], b = stops[stops.length - 1]; let lines = [];
   try {
@@ -28,9 +28,15 @@ export async function trailRoutes(stops, alternates = 2) {
     catch { throw new RouteError("לא נמצא חיבור בשבילים ממופים, או ששירות הניתוב לא זמין כרגע"); }
   }
   const direct = lineLen(stops), out = [];
-  for (const l of lines) { if (l.length < 2) continue; const d = dock(l, a, b), len = lineLen(d.line); if (d.stub > direct * .7 && direct > 60) continue; if (out.some(o => Math.abs(o.len - len) < len * .015)) continue; out.push({ ...d, len, far: len > direct * 4 + 300 && len - direct > 3000 }); }
+  for (const l of lines) { if (l.length < 2) continue; if (raw) { out.push({ raw: l }); continue; } const d = dock(l, a, b), len = lineLen(d.line); if (d.stub > direct * .7 && direct > 60) continue; if (out.some(o => Math.abs(o.len - len) < len * .015)) continue; out.push({ ...d, len, far: len > direct * 4 + 300 && len - direct > 3000 }); }
   if (!out.length) throw new RouteError("אין שביל ממופה שמחבר בין הנקודות");
   return out;
+}
+// כמה קטעים בבקשה אחת, כל אחד בנפרד. כך הנקודה שביניהם נופלת על אותו מקום בשביל משני הצדדים
+export async function trailLegs(stops) {
+  if (navigator.onLine === false) throw new RouteError("אין חיבור לרשת, ולכן אי אפשר לחפש שבילים");
+  try { const j = await post("route", { ...PED, locations: stops.map(p => ({ lat: p[1], lon: p[0] })) }), L = j.trip.legs.map(l => dec6(l.shape)); if (L.length === stops.length - 1 && L.every(l => l.length)) return L; } catch {}
+  return Promise.all(stops.slice(1).map((p, i) => trailRoutes([stops[i], p], 0, true).then(r => r[0].raw)));
 }
 // לכל נקודה בהקלטה: איפה היא על שביל. השירות מחזיר את ההתאמה גם כשהיא מורכבת מכמה חלקים נפרדים
 async function trace(s, radius, acc) {
@@ -43,11 +49,42 @@ async function trace(s, radius, acc) {
   return out;
 }
 const onPct = c => c.filter(Boolean).length / c.length;
-export async function matchTrail(pts, marked = []) {
+// כמה קו מתרחק מהקו שציירו: ממוצע ומקסימום, לשני הכיוונים
+function apart(line, src) {
+  const c1 = cumLen(src), c2 = cumLen(line), smp = (l, c) => { const L = c[c.length - 1], k = Math.min(60, Math.max(4, Math.ceil(L / 60))); return Array.from({ length: k + 1 }, (_, i) => pointAt(l, c, L * i / k)); };
+  const a = smp(line, c2).map(p => nearestOn(p, src, c1).dist), b = smp(src, c1).map(p => nearestOn(p, line, c2).dist); return { avg: (a.reduce((x, y) => x + y, 0) / a.length + b.reduce((x, y) => x + y, 0) / b.length) / 2, max: Math.max(...a, ...b) };
+}
+// נקודת ביניים שנפלה על שביל צדדי יוצרת הלוך וחזור מיותר. מוחקים אותו, אלא אם גם בקו המקורי נכנסים לשם
+export function unspur(line, src) {
+  const c = src && cumLen(src), eq = (a, b) => hav(a, b) < 1.5; let l = line;
+  for (let guard = 0; guard < 40; guard++) {
+    let hit = null; for (let i = 1; i < l.length - 1 && !hit; i++) { let k = 1; while (i - k >= 0 && i + k < l.length && eq(l[i - k], l[i + k])) k++; if (--k && !(src && nearestOn(l[i], src, c).dist < 40)) hit = [i - k, i + k]; } if (!hit) return l; l = [...l.slice(0, hit[0]), ...l.slice(hit[1])];
+  } return l;
+}
+// דרך בשבילים שמחליפה חתיכת קו: קודם ישר בין הקצוות, ואם היא מתרחקת עוברים גם ליד נקודות מהקו עצמו
+async function along(src, far) {
+  const c = cumLen(src), L = c[c.length - 1], D = hav(src[0], src[src.length - 1]), tries = []; if (D > 40) tries.push([src[0], src[src.length - 1]]);
+  for (const k of far ? [3, 7] : L > 500 ? [Math.min(9, Math.max(1, Math.round(L / 1200))), Math.min(18, Math.max(2, Math.round(L / 450)))] : []) tries.push(Array.from({ length: k + 2 }, (_, i) => pointAt(src, c, L * i / (k + 1))).filter((p, i, a) => !i || hav(p, a[i - 1]) > 60));
+  let best = null; for (const st of tries) { if (st.length < 2) continue; let R; try { R = await trailRoutes(st, st.length === 2 ? 2 : 0, true); } catch { continue; }
+    for (const r of R) { const line = unspur(r.raw, src); if (line.length < 2) continue; const q = apart(line, src), len = lineLen(line), score = q.avg + q.max * .25 + Math.max(0, len / L - 1.25) * L * .12, ok = far || q.max <= Math.max(220, L * .38) && q.avg <= Math.max(110, L * .16) && len < L * 1.9 + 250; if (ok && (!best || score < best.score)) best = { line, score, ...q, len }; }
+    if (best && best.avg < Math.max(45, L * .05)) break; }
+  return best;
+}
+// הגישה מהקו אל השביל: קצרה בקו ישר, ארוכה לפי השטח
+async function reach(a, b) { const D = hav(a, b); if (D < 5) return null; if (D > 70 && D < 30000) try { const r = await terrainRoutes({ start: a, goal: b }); if (r.routes[0]) return { snap: true, est: D, pts: r.routes[0].line }; } catch {} return { snap: true, est: D > 70 ? D : 0, pts: [a.slice(0, 2), b.slice(0, 2)] }; }
+export async function matchTrail(pts, marked = [], far = false) {
   const D = densify(pts, 40), ix = new Map(D.map((p, i) => [p, i])), s = simplify(D, 3), idx = s.map(p => ix.get(p)); let c = null, net = true;
   if (navigator.onLine !== false) try { c = await trace(s, 80, 30); if (onPct(c) < .5) { const w = await trace(s, 100, 50).catch(() => null); if (w && onPct(w) > onPct(c)) c = w; } } catch { c = null; }
-  if (!c) { net = false; c = s.map(() => null); } const loc = marked.length ? localMatch(s, marked) : []; c = c.map((q, i) => q || loc[i] || null);
-  return { ...stitch(D, idx, c), net };
+  if (!c) { net = navigator.onLine !== false && await trailRoutes([pts[0], pts[pts.length - 1]], 0).then(() => true, () => false); c = s.map(() => null); } const loc = marked.length ? localMatch(s, marked, net ? 70 : 150) : []; c = c.map((q, i) => q || loc[i] || null);
+  const r = { ...stitch(D, idx, c), net, est: 0 }; if (!r.parts.length) r.parts = [{ snap: false, pts: D }]; if (!net) return r;
+  // מה שנשאר בחוץ: מחפשים לו דרך בשבילים בין שני הקטעים שכן הוצמדו
+  const P = r.parts, ends = P.map((p, i) => { if (p.snap) return null; const a = P[i - 1], b = P[i + 1], l = [...(a ? [a.pts[a.pts.length - 1]] : []), ...p.pts, ...(b ? [b.pts[0]] : [])]; return l.length > 1 && lineLen(l) > 60 ? { l, a, b } : null; }), only = P.every(p => !p.snap);
+  const fix = await pool(ends.map(e => async () => { if (!e) return null; const q = await along(e.l, far || only).catch(() => null); if (!q) return null; const A = await reach(e.l[0], q.line[0]), B = await reach(q.line[q.line.length - 1], e.l[e.l.length - 1]); if ((A?.est || 0) + (B?.est || 0) > Math.max(q.len * 1.5, 1500) && !only && !far) return null; return { ...q, list: [A, { snap: true, pts: q.line }, B].filter(Boolean) }; }));
+  let on = r.on, sum = r.avg * r.on; r.parts = P.flatMap((p, i) => { const f = fix[i]; if (!f) return [p]; const L = Math.min(lineLen(ends[i].l), r.total - on); on += L; sum += f.avg * L; r.max = Math.max(r.max, f.max); r.est += f.list.reduce((s, x) => s + (x.est ? lineLen(x.pts) : 0), 0); f.list[0].from = ends[i].l[0]; f.list[f.list.length - 1].to = ends[i].l[ends[i].l.length - 1]; return f.list; });
+  r.on = on; r.pct = Math.min(1, on / (r.total || 1)); r.avg = on ? sum / on : 0; r.far = only && r.pct > 0;
+  // תפירה מכמה חתיכות יוצרת לפעמים עיקוף קטן. אם יש דרך רצופה אחת שקרובה לקו באותה מידה וקצרה ממנה, היא עדיפה
+  const joined = r.parts.flatMap(p => p.pts); if (!only && fix.some(Boolean) && lineLen(pts) < 60000 && r.pct > .9) { const q = await along(D, false).catch(() => null), z = apart(joined, D); if (q && q.len < lineLen(joined) - 20 && q.avg < z.avg * 1.35 + 15 && hav(pts[0], q.line[0]) < 70 && hav(pts[pts.length - 1], q.line[q.line.length - 1]) < 70) { r.parts = [{ snap: true, pts: q.line, from: pts[0], to: pts[pts.length - 1] }]; r.pct = 1; r.on = r.total; r.avg = q.avg; r.max = q.max; r.est = 0; } }
+  return r;
 }
 
 // ---------- גבהים ----------
