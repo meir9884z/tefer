@@ -1,20 +1,24 @@
-// בחירת מפה מול המפה עצמה: שורת תמונות חיות של המקום שרואים עכשיו. מחליקים, והמפה מתחלפת מיד.
-// ובהשוואה: תפר שגוררים בין שתי מפות של אותו מקום
+// כפתור המפות פותח רשימה מלאה: סוג המפה ומה רואים עליה.
+// "השוואת מפות בלייב" מחליפה אותה בשורה נמוכה של תמונות חיות, ותפר שגוררים בין שתי מפות של אותו מקום
 import { S, $ } from "./core.js"; import { ic } from "./icons.js"; import { layerState as L, applyLayers, dressMap } from "./mapbase.js";
 const MAPS = [["outdoor", "טיולים"], ["ihm", "Israel Hiking"], ["otm", "טופו"], ["sat", "לוויין"], ["white", "מפה לבנה"]], nameOf = k => MAPS.find(m => m[0] === k)[1];
-const SHOW = [["trails", "שבילים מסומנים"], ["paths", "שבילים לא מסומנים ודרכי עפר"], ["zones", "שמורות ושטחי אש"], ["streams", "נחלים"], ["pois", "נקודות עניין"], ["grid", "רשת ק״מ"], ["contours", "קווי גובה"], ["hillshade", "הצללת תבליט"], ["relief", "מפת חום של גובה"]];
+const SHOW = [["trails", "שבילים מסומנים"], ["paths", "שבילים לא מסומנים ודרכי עפר"], ["zones", "שמורות ושטחי אש"], ["streams", "נחלים"], ["pois", "נקודות עניין"], ["grid", "רשת ריבועים של ק״מ"], ["contours", "קווי גובה"], ["hillshade", "הצללת תבליט"], ["relief", "מפת חום של גובה"]];
 const HEAVY = ["trk", "gaps", "sel", "orig", "alts", "draft", "ghost", "spots", "ends", "head", "nav-p", "nav-b", "rec", "grid", "trails", "streams", "zones", "pois", "contour-src"], el = $("layers"), slow = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-let on = false, tab = "maps", seam = null, last = null, shots = null;
+let on = false, cmp = false, seam = null, last = null, shots = null;
 
-function html() {
-  const cur = seam ? seam.base : L.base;
-  el.innerHTML = `<div class="mh"><div class="seg">${[["maps", "מפות"], ["show", "מה רואים עליהן"]].map(([k, t]) => `<button data-tab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div><button class="rb" data-x aria-label="סגירה">${ic("x")}</button></div>
-  <div class="duo"><div ${tab === "maps" ? "" : "inert"}><div class="mrow" role="radiogroup" aria-label="בחירת מפה">${MAPS.map(([k, t]) => `<button class="mcard" role="radio" data-base="${k}" aria-checked="${k === cur}"><canvas width="240" height="160"></canvas><span>${t}</span></button>`).join("")}</div>
-  <button class="btn cmpb" data-cmp aria-pressed="${!!seam}">${ic("cmp")}<span>${seam ? "סיום ההשוואה" : "השוואה בין שתי מפות"}</span></button></div>
-  <div class="mshow" ${tab === "show" ? "" : "inert"}><div class="mchips">${SHOW.map(([k, t]) => `<button data-l="${k}" role="switch" aria-checked="${!!L[k]}">${ic("check")}${t}</button>`).join("")}</div><div class="btns"><button class="btn" id="off-btn">${ic("down")}מפות בלי קליטה</button><button class="btn" id="cv-btn">${ic("eye")}עיוורון צבעים</button></div>
-  <div class="credits">מפה ושבילים: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, Israel Hiking Map, OpenTopoMap. גבהים: Terrain Tiles (Mapzen, SRTM). ניתוב: Valhalla (FOSSGIS) ו־BRouter. לוויין: Esri, Maxar. בחיפוש שביל והצמדה נשלחות לשירות הניתוב הקואורדינטות של הקטע בלבד.</div></div></div>`;
-  el.querySelector(".mrow").addEventListener("scroll", settle, { passive: true }); shots?.paint();
+function list() {
+  const b = k => `<button data-base="${k}" aria-pressed="${k === L.base}">${nameOf(k)}</button>`;
+  el.innerHTML = `<div class="lh"><b>מפות</b><button class="rb" data-x aria-label="סגירה">${ic("x")}</button></div><section><div class="seg">${b("outdoor")}${b("white")}${b("sat")}</div><div class="seg">${b("ihm")}${b("otm")}</div><button class="btn cmpb" data-cmp>${ic("cmp")}השוואת מפות בלייב</button></section>
+  <section><h3>מה רואים על המפה</h3>${SHOW.map(([k, t]) => `<label class="row">${t}<input type="checkbox" class="sw" data-l="${k}" ${L[k] ? "checked" : ""}></label>`).join("")}</section><section><button class="btn" id="off-btn">${ic("down")}מפות בלי קליטה</button><button class="btn" id="cv-btn">${ic("eye")}התאמה לעיוורון צבעים</button></section>
+  <div class="credits">מפה ושבילים: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, Israel Hiking Map, OpenTopoMap. גבהים: Terrain Tiles (Mapzen, SRTM). ניתוב: Valhalla (FOSSGIS) ו־BRouter. לוויין: Esri, Maxar. בחיפוש שביל והצמדה נשלחות לשירות הניתוב הקואורדינטות של הקטע בלבד.</div>`;
 }
+function html() {
+  if (!cmp) return list(); const cur = seam ? seam.base : L.base;
+  el.innerHTML = `<div class="mh"><button class="rb" data-back aria-label="חזרה לרשימת המפות">${ic("right")}</button><div class="seg">${[[1, "שתי מפות"], [0, "מפה אחת"]].map(([k, t]) => `<button data-two="${k}" aria-pressed="${!!seam === !!k}">${t}</button>`).join("")}</div><button class="rb" data-x aria-label="סגירה">${ic("x")}</button></div>
+  <div class="mrow" role="radiogroup" aria-label="בחירת מפה">${MAPS.map(([k, t]) => `<button class="mcard" role="radio" data-base="${k}" aria-checked="${k === cur}"><canvas width="240" height="160"></canvas><span>${t}</span></button>`).join("")}</div>`;
+  row().addEventListener("scroll", settle, { passive: true }); shots?.paint();
+}
+function compare(v) { cmp = v; el.classList.toggle("low", v); document.body.classList.toggle("cmpon", v); if (v) { sew(); html(); center(); shots = photographer(); } else { unseam(); shots?.end(); shots = null; byHand = false; if (on) html(); } }
 const row = () => el.querySelector(".mrow"), mid = e => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; }, chosen = () => el.querySelector('.mcard[aria-checked="true"]');
 const center = smooth => { const r = row(), c = chosen(); if (r && c) r.scrollTo({ left: r.scrollLeft + mid(c) - mid(r), behavior: smooth && !slow() ? "smooth" : "instant" }); };
 // החלקה ביד בוחרת את המפה שנעצרה באמצע
@@ -23,13 +27,14 @@ function settle() { clearTimeout(wait); wait = setTimeout(() => { if (touch || !
 el.addEventListener("touchstart", e => { if (e.target.closest(".mrow")) touch = byHand = true; }, { passive: true }); for (const n of ["touchend", "touchcancel"]) addEventListener(n, e => { if (touch && !e.touches.length) { touch = false; settle(); } }, { passive: true });
 function pick(k, smooth) {
   if (seam) { seam.base = k; dressMap(seam.m, k); seam.names(); } else if (k !== L.base) { last = L.base; L.base = k; applyLayers(); }
+  if (!cmp) return el.querySelectorAll("[data-base]").forEach(b => b.setAttribute("aria-pressed", b.dataset.base === k));
   el.querySelectorAll(".mcard").forEach(c => c.setAttribute("aria-checked", c.dataset.base === k)); if (smooth) center(true);
 }
 el.addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return; if ("x" in b.dataset) return S.layers(false); if (b.dataset.tab) { tab = b.dataset.tab; html(); return center(); } if (b.dataset.base) { byHand = false; return pick(b.dataset.base, true); }
-  if ("cmp" in b.dataset) { seam ? unseam() : sew(); html(); return center(); }
-  if (b.dataset.l) { const k = b.dataset.l; L[k] = !L[k]; b.setAttribute("aria-checked", L[k]); applyLayers(); if (seam) dressMap(seam.m, seam.base); }
+  const b = e.target.closest("button"); if (!b) return; if ("x" in b.dataset) return S.layers(false); if ("back" in b.dataset) return compare(false); if ("cmp" in b.dataset) return compare(true); if (b.dataset.base) { byHand = false; return pick(b.dataset.base, true); }
+  if (b.dataset.two) { if (!!+b.dataset.two !== !!seam) { seam ? unseam() : sew(); html(); center(); } }
 });
+el.addEventListener("change", e => { const k = e.target.dataset.l; if (k) { L[k] = e.target.checked; applyLayers(); } });
 el.addEventListener("keydown", e => { const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (!d || !e.target.closest(".mcard")) return; e.preventDefault(); const c = [...el.querySelectorAll(".mcard")], n = c[c.indexOf(e.target.closest(".mcard")) + d]; if (n) { n.focus({ preventScroll: true }); pick(n.dataset.base, true); } });
 
 const clone = (box, drop, o) => {
@@ -66,7 +71,7 @@ function sew() {
   S.map.on("move", sync); addEventListener("resize", re); let off = null;
   h.onpointerdown = e => { if (!e.target.closest(".sknob, .sline")) return; e.preventDefault(); cancelAnimationFrame(raf); off = e.clientX - x * innerWidth; h.setPointerCapture(e.pointerId); }; h.onpointermove = e => { if (off != null) put((e.clientX - off) / innerWidth); }; h.onpointerup = h.onpointercancel = () => { off = null; };
   knob.onkeydown = e => { const d = { ArrowRight: .04, ArrowLeft: -.04 }[e.key]; if (d) { e.preventDefault(); put(x + d); } };
-  const names = () => { for (const [q, k] of [[".l", seam.base], [".r", L.base]]) { const b = h.querySelector(q); b.innerHTML = `${nameOf(k)}<b>לבחור</b>`; b.setAttribute("aria-label", `לבחור: ${nameOf(k)}`); b.onclick = () => { unseam(); pick(k); html(); center(); }; } };
+  const names = () => { for (const [q, k] of [[".l", seam.base], [".r", L.base]]) { const b = h.querySelector(q); b.innerHTML = `${nameOf(k)}<b>לבחור</b>`; b.setAttribute("aria-label", `לבחור: ${nameOf(k)}`); b.onclick = () => { unseam(); pick(k); S.layers(false); }; } };
   seam = { m, base, names, end() { cancelAnimationFrame(raf); S.map.off("move", sync); removeEventListener("resize", re); m.remove(); box.remove(); h.remove(); } }; names(); put(.5);
   if (!slow()) { const t0 = performance.now(), go = t => { const u = Math.min(1, (t - t0) / 1100); put(.5 + Math.sin(u * Math.PI * 2) * .14 * (1 - u)); if (u < 1) raf = requestAnimationFrame(go); }; raf = requestAnimationFrame(go); }      // זז פעם אחת, כדי שיראו שאפשר לגרור
 }
@@ -74,7 +79,7 @@ function unseam() { seam?.end(); seam = null; }
 
 export function maps(v) {
   if (v === on) return; on = v; el.classList.toggle("open", v); $("layers-btn").setAttribute("aria-expanded", v); document.body.classList.toggle("layon", v);
-  if (v) { tab = "maps"; html(); center(); shots = photographer(); } else { unseam(); shots?.end(); shots = null; byHand = false; el.innerHTML = ""; }
+  if (v) { html(); el.scrollTop = 0; } else { compare(false); el.innerHTML = ""; }
 }
 export const mapsOpen = () => on;
 new ResizeObserver(() => el.offsetHeight && document.documentElement.style.setProperty("--lay-h", el.offsetHeight + "px")).observe(el);
