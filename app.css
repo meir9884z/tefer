@@ -242,3 +242,13 @@ body:is(.layon, [data-mode="menu"], [data-mode="off"], [data-mode="export"], [da
 .tr-dots { display: flex; gap: 7px; } .tr-dots i { width: 7px; height: 7px; border-radius: 4px; background: #d1d5db; transition: width .3s var(--out), background .3s; } .tr-dots i.on { width: 20px; background: var(--accent); }
 .tr-f { position: absolute; left: -14px; top: -14px; width: 44px; height: 48px; opacity: 0; transition: opacity .25s; pointer-events: none; } .tr-f.on { opacity: 1; } .tr-f svg { width: 100%; height: 100%; overflow: visible; }
 #tour.still * { transition: none; } @media (prefers-reduced-motion: reduce) { .tr-hole, .tr-card { transition: none; } }
+
+/* צבע וחוזק של מסלול */
+.sw-c .rain { background: conic-gradient(from 90deg, #f43f5e, #f59e0b, #84cc16, #10b981, #0ea5e9, #6366f1, #d946ef, #f43f5e); } .sw-c .rain.own { background: radial-gradient(circle, var(--c) 0 42%, #fff 44% 52%, transparent 53%), conic-gradient(from 90deg, #f43f5e, #f59e0b, #84cc16, #10b981, #0ea5e9, #6366f1, #d946ef, #f43f5e); }
+.pal { position: relative; height: 7.5rem; margin: 0.25rem 0 0.5rem; border-radius: 1rem; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; } .pal canvas { display: block; width: 100%; height: 100%; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); }
+.pal i { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--c); border: 3px solid #fff; box-shadow: 0 1px 6px rgba(17,24,39,.4); pointer-events: none; transition: transform .16s var(--out); } .pal i.up { transform: translateY(-40px) scale(1.7); }
+.str { display: flex; align-items: center; gap: 0.75rem; min-height: 44px; font-size: calc(14px * var(--f)); transition: opacity .2s; } .str[inert] { opacity: .35; } .str input { flex: 1; } .str b { min-width: 2.75em; font-weight: 600; text-align: left; }
+body[data-mode="track"] :is(#map, .top, .quick) { filter: none !important; } body[data-mode="track"] #veil { opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) { .pal i { transition: none; } }
+.sw-c { display: grid; grid-template-columns: repeat(9, minmax(0, 36px)); justify-content: space-between; gap: 6px; } .sw-c button { width: 100%; height: auto; aspect-ratio: 1; padding: 0; position: relative; } .sw-c button::after { content: ""; position: absolute; inset: -8px -3px; }
+body[data-mode="track"] .body { max-height: min(64dvh, 540px); }

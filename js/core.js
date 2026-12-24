@@ -107,11 +107,12 @@ export function initMap(map) {
 }
 function ghostLine(lines) { if (reduce()) return; setSrc("ghost", fc(lines.map(l => ls(l)))); S.map.setPaintProperty("ghost-l", "line-opacity", .55); setTimeout(() => { if (S.mode === "edit") S.map.setPaintProperty("ghost-l", "line-opacity", 0); }, 60); setTimeout(() => { if (S.mode === "edit") { setSrc("ghost", fc([])); } S.map.setPaintProperty("ghost-l", "line-opacity", .5); }, 750); }
 // ---------- חוזק המסלולים על המפה ----------
-S.op = { on: 1, off: .85, ...(() => { try { return JSON.parse(localStorage.getItem("tf_op")); } catch { return {}; } })() };
-export function setOp(o) { Object.assign(S.op, o); try { localStorage.setItem("tf_op", JSON.stringify(S.op)); } catch {} if (S.opRaf) return; S.opRaf = requestAnimationFrame(() => { S.opRaf = 0; drawTracks(); }); }
+// לכל מסלול חוזק משלו, שנשמר איתו. off = כמה מחלישים את כל מי שלא פעיל עכשיו
+S.op = { off: (() => { try { return JSON.parse(localStorage.getItem("tf_op"))?.off ?? .85; } catch { return .85; } })(), get on() { return T()?.op ?? 1; } };
+export function setOp(o = {}) { if (o.on != null && T()) quiet(withTrack({ ...T(), op: o.on })); if (o.off != null) S.op.off = o.off; try { localStorage.setItem("tf_op", JSON.stringify({ off: S.op.off })); } catch {} if (S.opRaf) return; S.opRaf = requestAnimationFrame(() => { S.opRaf = 0; drawTracks(); }); }
 function drawTracks() {
   if (!S.ready) return; const p = P(), t = T(), feats = [], { on, off } = S.op, focus = partial() && S.mode === "edit";
-  for (const x of p.tracks) { if (x.hidden || S.hideEdit || S.lift && x === t) continue; const a = x === t, op = a ? on * (focus ? .42 : 1) : off; for (const c of x.clips) feats.push(ls(c.pts, { c: x.color, act: a, k: c.kind, id: x.id, op, cs: op * op * .92 })); }
+  for (const x of p.tracks) { if (x.hidden || S.hideEdit || S.lift && x === t) continue; const a = x === t, op = a ? on * (focus ? .42 : 1) : off * (x.op ?? 1); for (const c of x.clips) feats.push(ls(c.pts, { c: S.paint?.id === x.id ? S.paint.c : x.color, act: a, k: c.kind, id: x.id, op, cs: op * op * .92 })); }
   feats.sort((x, y) => x.properties.act - y.properties.act); setSrc("trk", fc(feats));
   const m = S.map; for (const [l, v] of [["sel-l", on], ["sel-c", .25 + .75 * on], ["sel-w", on * on]]) m.setPaintProperty(l, "line-opacity", v); m.setPaintProperty("alts-l", "line-opacity", ["case", ["get", "on"], 1, .2 + off * .5]); m.setPaintProperty("alts-d", "line-opacity", ["case", ["get", "on"], 1, .2 + off * .5]); m.setPaintProperty("alts-c", "line-opacity", ["case", ["get", "on"], 1, off * off]);
 }
