@@ -19,7 +19,7 @@ export async function importFiles(files) {
     if (first && p.name === "פרויקט חדש") p = { ...p, name: got[0].name }; p = { ...p, active: got[0].id }; if (S.mode !== "edit") closeMode(); commit(p, "פתיחת קובץ", { head: 0 }); if (then) setTimeout(() => { if (S.mode === "edit") { hideToast(); setMode(then); } }, 0); DB.addVersion(p, "נפתח: " + got[0].name).catch(() => {});
     const go = () => fit(got.map(t => M.flat(t).pts)); S.ready ? go() : S.onReady = go;
   }
-  if (bad.length) toast(bad.join("<br>"), { err: true }); else if (note) toast(esc(note), { ms: 9000 }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else toast("גררו את הידיות בציר כדי לקצר, או הקישו על המסלול במפה", { ms: 6500 });
+  if (bad.length) toast(bad.join("<br>"), { err: true }); else if (note) toast(esc(note), { ms: 9000 }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else toast("גררו את הקצוות הצהובים שבגרף כדי לקצר, או הקישו על המסלול במפה", { ms: 6500 });
 }
 $("file").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; await importFiles(f); };
 let after = null; const pick = then => { after = typeof then === "string" ? then : null; $("file").click(); };
