@@ -70,7 +70,7 @@ const fade = $("fade"); let fk = null, fi = null; const others = () => P().track
 const pcs = v => v == null ? "…" : v > 0 && v < .01 ? n("&lt;1%") : n(Math.round(v * 100) + "%");
 function fadeUI() {
   const t = T(), sl = (k, c, l) => `<label class="fs"><span><i style="background:${c}"></i>${l}<b class="n" data-o="${k}">${Math.round(S.op[k] * 100)}%</b></span><input type="range" min="0" max="100" step="1" value="${Math.round(S.op[k] * 100)}" data-op="${k}" aria-label="${l}"></label>`;
-  if (!t) { fade.innerHTML = '<p class="note" style="margin:0">פתחו מסלול, ואז אפשר להחליש אותו ולראות מה מתחתיו.</p>'; return; }
+  if (!t) return;
   const ot = others(), pre = (a, b) => S.op.on === a && (!ot || S.op.off === b);
   fade.innerHTML = `<div class="fh"><b>נראות המסלולים על המפה</b><button class="rb" data-x aria-label="סגירה">${ic("x")}</button></div><div class="seg">${[["רגיל", 1, .85], ["להבליט אותו", 1, .25], ["לראות מתחת", .3, .15]].filter((x, i) => ot || i !== 1).map(([l, a, b]) => `<button data-pre="${a},${b}" aria-pressed="${pre(a, b)}">${l}</button>`).join("")}</div>${sl("on", t.color, esc(t.name))}${ot ? sl("off", "#9ca3af", ot === 1 ? "המסלול השני" : `שאר המסלולים (${ot})`) : ""}
     <h3>${S.sel ? "על מה הקטע שנבחר עובר" : "על מה המסלול עובר"}</h3><div class="under">${[["#0b6bcb", "שביל מסומן", fi?.tr], ["#15803d", "שמורת טבע", fi?.nr], ["#dc2626", "שטח אש", fi?.mil]].map(([c, l, v]) => `<div><b>${pcs(v)}</b><span><i style="background:${c}"></i>${l}</span></div>`).join("")}</div>`;
@@ -80,8 +80,9 @@ async function fadeInfo() {
   const [tr, z] = await Promise.all([loadData("trails").then(featLines, () => null), zonesOn(L)]); if (fk !== key) return; const s = m => m ? Math.min(1, Math.max(0, ...m.values()) / len) : null;
   fi = { tr: tr && L.reduce((q, l) => q + trailShare(l, G.cumLen(l), tr) * G.lineLen(l), 0) / len, nr: z && s(z.nrAll), mil: z && s(z.milAll) }; if (!fade.hidden && !fade.matches(":active")) fadeUI();
 }
+new ResizeObserver(() => fade.offsetHeight && document.documentElement.style.setProperty("--fade-h", fade.offsetHeight + "px")).observe(fade);
 const fadeOpen = v => { fade.hidden = !v; $("fade-btn")?.setAttribute("aria-expanded", v); if (v) { layersOpen(false); hideToast(); fk = null; fadeUI(); fadeInfo(); } };
-S.onRender = () => { recUI(); topo(); $("nav-btn").hidden = !(S.mode === "edit" && T() && !T().hidden); if (!fade.hidden) { fadeUI(); fadeInfo(); } };
+S.onRender = () => { recUI(); topo(); const any = P().tracks.some(t => !t.hidden); document.body.classList.toggle("bare", !any); if (!any && !fade.hidden) fadeOpen(false); $("nav-btn").hidden = !(S.mode === "edit" && T() && !T().hidden); if (!fade.hidden) { fadeUI(); fadeInfo(); } };
 fade.addEventListener("input", e => { const k = e.target.dataset.op; if (!k) return; const v = +e.target.value; setOp({ [k]: v / 100 }); fade.querySelector(`[data-o="${k}"]`).textContent = v + "%"; fade.querySelectorAll("[data-pre]").forEach(b => b.setAttribute("aria-pressed", "false")); });
 fade.addEventListener("click", e => { if (e.target.closest("[data-x]")) return fadeOpen(false); const b = e.target.closest("[data-pre]"); if (!b) return; const [on, off] = b.dataset.pre.split(",").map(Number); setOp(others() ? { on, off } : { on }); fadeUI(); });
 document.addEventListener("click", e => { if (e.target.closest("#fade-btn")) fadeOpen(fade.hidden); else if (!fade.hidden && e.target.closest(".top, .maplibregl-popup")) fadeOpen(false); });
