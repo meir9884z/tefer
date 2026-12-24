@@ -157,7 +157,8 @@ body.bare .maplibregl-ctrl-group:has(#fade-btn) { display: none; }
 
 /* התחלה וסוף */
 .ends #tl-a::before, .ends #tl-b::before { content: ""; display: inline-block; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--go); margin-inline-end: 0.25rem; vertical-align: 1px; } .ends #tl-b::before { background: var(--stop); border-radius: 2px; }
-.endl { background: var(--stop); color: #fff; font-size: calc(12px * var(--f)); font-weight: 600; padding: 0.25rem 0.625rem; border-radius: 999px; border: 2px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.28); pointer-events: none; white-space: nowrap; } .endl.start { background: var(--go); }
+.endl { pointer-events: none; } .endl span { display: block; color: var(--ink); font-size: calc(12px * var(--f)); font-weight: 600; line-height: 1.2; white-space: nowrap; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 8px #fff; animation: endl 6s ease-in-out both; }
+@keyframes endl { 0%, 100% { opacity: 0; } 6%, 80% { opacity: .9; } } @media (prefers-reduced-motion: reduce) { .endl span { animation-duration: 6s !important; } }
 
 /* חיבור מסלולים */
 .jl { display: flex; align-items: center; gap: 0.625rem; } .jl > div { flex: 1; min-width: 0; display: grid; gap: 0.3125rem; } .jl .btn { flex: none; flex-direction: column; font-size: calc(12px * var(--f)); gap: 3px; padding: 0.5rem 0.625rem; align-self: stretch; }
