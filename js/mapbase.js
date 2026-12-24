@@ -147,7 +147,9 @@ function applyLook(name) {
     map.setPaintProperty(id, prop, want.has(k) ? want.get(k) : lookOrig[k]);
   }
 }
-export function applyLayers() {
+// אותו לבוש על מפה אחרת (תמונות קטנות, השוואה), בלי לגעת בבחירה השמורה
+export function dressMap(m, base) { const keep = [map, lookOn, layerState.base]; map = m; lookOn = null; layerState.base = base; try { applyLayers(true); } finally { [map, lookOn, layerState.base] = keep; } }
+export function applyLayers(other) {
   const L = layerState, vec = L.base === "outdoor" || L.base === "white", topo = L.base === "white", heat = L.relief && vec;
   applyLook(L.base);
   for (const id of vectorLayerIds) setVis(id, (vec && !OUT_HIDE.includes(id) && !ALWAYS_HIDE.includes(id)) || (L.base === "sat" && /^label_/.test(id)));
@@ -159,7 +161,7 @@ export function applyLayers() {
   for (const id of ["trails-casing", "trails-line", "trails-int", "trails-label"]) setVis(id, L.trails && !heat); setVis("trails-names", L.trails && !heat && cvNames());
   for (const id of ["zones-fill", "zones-line", "zones-label"]) setVis(id, L.zones); for (const id of ["zones-band", "zones-band2", "zones-edge"]) setVis(id, L.zones && topo);
   setVis("pois", L.pois); for (const id of ["grid-lines", "grid-labels"]) setVis(id, L.grid); if (map.getLayer("grid-lines") && L.base === "sat") map.setPaintProperty("grid-lines", "line-color", "#ffffff"); else if (map.getLayer("grid-lines")) map.setPaintProperty("grid-lines", "line-color", "#1f2937");
-  localStorage.setItem("tf_layers", JSON.stringify(L));
+  if (other !== true) localStorage.setItem("tf_layers", JSON.stringify(L));
 }
 export function streamKm(fc) {
   const r = Math.PI / 180;
