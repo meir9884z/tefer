@@ -125,16 +125,16 @@ S.h = new M.History(M.newProject()); render();
 const saved = await (async () => { try { const id = localStorage.getItem("tf_last"); return id ? await DB.loadProject(id) : null; } catch { return null; } })();
 if (saved?.p) S.h = new M.History(saved.p, saved.hist);
 render();
-const map = createMap([35.12, 31.77], 10.5, m => { if (S.ready) return; initMap(m); render(); if (S.onReady) { S.onReady(); S.onReady = null; } else { const l = P().tracks.filter(t => !t.hidden).map(t => M.flat(t).pts); if (l.length) fit(l); } });
+const HOME = [[34.79, 30.562], [34.895, 30.625]];      // בלי מסלולים פותחים על מכתש רמון
+const map = createMap([34.86, 30.6], 11, m => { if (S.ready) return; initMap(m); render(); if (S.onReady) { S.onReady(); S.onReady = null; } else { const l = P().tracks.filter(t => !t.hidden).map(t => M.flat(t).pts); fit(l.length ? l : [HOME]); } });
 S.map = map; bindFree(map.getCanvasContainer());
 map.on("click", e => { if (S.lp && Date.now() - S.lp < 700) return; if (S.mode === "edit") editTap(e.lngLat, e.point); else modes[S.mode].tap?.(e.lngLat, e.point); });
 map.on("contextmenu", e => hold(e.lngLat)); const hold = ll => { if (S.mode !== "edit" || Date.now() - (S.lp || 0) < 900) return; S.lp = Date.now(); try { navigator.vibrate?.(12); } catch {} setMode("dest", { p: [+ll.lng.toFixed(6), +ll.lat.toFixed(6)] }); };
 { let t = 0, p = null; const c = map.getCanvas(); c.addEventListener("touchstart", e => { clearTimeout(t); if (e.touches.length > 1) return; const r = c.getBoundingClientRect(); p = [e.touches[0].clientX - r.left, e.touches[0].clientY - r.top]; t = setTimeout(() => hold(map.unproject(p)), 560); }, { passive: true }); c.addEventListener("touchmove", e => { const r = c.getBoundingClientRect(); if (p && Math.hypot(e.touches[0].clientX - r.left - p[0], e.touches[0].clientY - r.top - p[1]) > 9) clearTimeout(t); }, { passive: true }); for (const k of ["touchend", "touchcancel"]) c.addEventListener(k, () => clearTimeout(t)); }
 addEventListener("pagehide", () => save(true)); document.addEventListener("visibilitychange", () => { if (document.hidden) save(true); });
 S.intro = () => intro({ open: pick, demo, done: () => { tick(); maybeTour(); } }); S.tour = async d => { if (d && !T()) await demo(); setTimeout(tour, 350); }; { const f = S.onRender; S.onRender = () => { f?.(); maybeTour(); }; } maybeTour();
-const DEMO = [[35.1115, 31.75], [35.1399, 31.7779]];
 if (new URLSearchParams(location.search).has("inbox")) { history.replaceState(null, "", "./"); try { const c = await caches.open("tefer-inbox"), ks = await c.keys(), fs = []; for (const k of ks) { const r = await c.match(k); fs.push(new File([await r.blob()], decodeURIComponent(r.headers.get("x-name") || "file"))); await c.delete(k); } localStorage.setItem("tf_seen2", 1); await importFiles(fs); } catch (e) { console.warn(e); } }
-else if (!localStorage.getItem("tf_seen2")) { S.intro(); if (!P().tracks.length) S.onReady = () => map.fitBounds(DEMO, { padding: 50, duration: 0 }); }
+else if (!localStorage.getItem("tf_seen2")) S.intro();
 window.launchQueue?.setConsumer(async l => { if (l.files?.length) { S.closeIntro?.(); importFiles(await Promise.all(l.files.map(f => f.getFile()))); } });
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register("sw.js").catch(() => {}); if (had) navigator.serviceWorker.addEventListener("controllerchange", () => { if (S.mode === "edit") toast("יש גרסה חדשה", { act: "לרענן", ms: 12000, fn: () => save(true).then(() => location.reload()) }); }); setTimeout(() => { if (navigator.onLine !== false && !navigator.connection?.saveData) basics().catch(() => {}); }, 9000); }
 navigator.storage?.persist?.().catch(() => {});

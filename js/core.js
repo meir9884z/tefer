@@ -90,15 +90,15 @@ export function initMap(map) {
   const add = (id, source, paint, extra = {}) => map.addLayer({ id, type: "line", source, layout: J, paint, ...extra });
   const act = ["get", "act"], op = ["get", "op"];
   add("orig-l", "orig", { "line-color": "#111827", "line-width": w(2, 3.5), "line-opacity": .75, "line-dasharray": [1, 1.8] });
-  add("trk-c", "trk", { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 5, 4], 15, ["case", act, 10, 7]], "line-opacity": ["get", "cs"] });
-  add("sel-c", "sel", { "line-color": "#ffb800", "line-width": w(8, 15) }); add("sel-w", "sel", { "line-color": "#fff", "line-width": w(4.4, 8.6) });
-  const tl = { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 3, 2.2], 15, ["case", act, 6, 4]], "line-opacity": op };
+  add("trk-c", "trk", { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 5.7, 4.4], 15, ["case", act, 11, 7.6]], "line-opacity": ["get", "cs"] });
+  add("sel-c", "sel", { "line-color": "#ffb800", "line-width": w(8.7, 16) }); add("sel-w", "sel", { "line-color": "#fff", "line-width": w(5.1, 9.6) });
+  const tl = { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 3.6, 2.5], 15, ["case", act, 6.9, 4.5]], "line-opacity": op };
   add("trk-l", "trk", tl, { filter: ["!=", ["get", "k"], "terrain"] }); add("trk-d", "trk", { ...tl, "line-dasharray": [1.4, 1.7] }, { filter: ["==", ["get", "k"], "terrain"] });
-  add("sel-l", "sel", { "line-color": ["get", "c"], "line-width": w(3, 6) });
+  add("sel-l", "sel", { "line-color": ["get", "c"], "line-width": w(3.6, 6.9) });
   add("gap-l", "gaps", { "line-color": "#b3195a", "line-width": 2, "line-dasharray": [1, 2.2], "line-opacity": .8 });
   add("ghost-l", "ghost", { "line-color": ["coalesce", ["get", "c"], "#111827"], "line-width": w(3, 6), "line-opacity": .5, "line-opacity-transition": { duration: 600 } });
   add("alts-c", "alts", { "line-color": "#fff", "line-width": ["case", ["get", "on"], 10, 6] }); add("alts-l", "alts", { "line-color": ["get", "c"], "line-width": ["case", ["get", "on"], 5.5, 3], "line-opacity": ["case", ["get", "on"], 1, .6] }, { filter: ["!", ["get", "dash"]] }); add("alts-d", "alts", { "line-color": ["get", "c"], "line-width": ["case", ["get", "on"], 5.5, 3], "line-opacity": ["case", ["get", "on"], 1, .6], "line-dasharray": [1.4, 1.7] }, { filter: ["get", "dash"] });
-  add("draft-c", "draft", { "line-color": "#fff", "line-width": 9 }); add("draft-l", "draft", { "line-color": ["get", "c"], "line-width": 5 });
+  add("draft-c", "draft", { "line-color": "#fff", "line-width": 9.8 }); add("draft-l", "draft", { "line-color": ["get", "c"], "line-width": 5.7 });
   const cv = document.createElement("canvas"); cv.width = cv.height = 36; const g = cv.getContext("2d"); g.lineCap = g.lineJoin = "round"; for (const [w, c] of [[11, "rgba(17,24,39,.82)"], [5.4, "#fff"]]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(13, 9); g.lineTo(23, 18); g.lineTo(13, 27); g.stroke(); } map.addImage("tf-dir", g.getImageData(0, 0, 36, 36), { pixelRatio: 3 });   // השם "arrow" תפוס במפת הבסיס, ולכן הופיע שם חץ אפור במקום שלנו
   endIcons(map);
   map.addLayer({ id: "trk-a", type: "symbol", source: "trk", filter: act, minzoom: 9.5, layout: { "symbol-placement": "line", "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 10, 60, 14, 90], "icon-size": ["interpolate", ["linear"], ["zoom"], 10, .7, 14, 1], "icon-rotation-alignment": "map", "icon-image": "tf-dir", "icon-allow-overlap": true, "icon-ignore-placement": true }, paint: { "icon-opacity": op } });
