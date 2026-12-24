@@ -45,9 +45,10 @@ const acts = {
   reverse() { const { t, a, b } = range(); commit(withTrack(partial() ? M.reverseRange(t, a, b) : M.reverseTrack(t)), partial() ? "היפוך קטע" : "היפוך כיוון", { msg: partial() ? "הקטע התהפך" : "כיוון ההליכה התהפך", head: partial() ? a : 0 }); },
   restore() { const { t, a, b } = range(); commit(withTrack(M.restoreRange(t, a, b)), "חזרה להקלטה", { msg: "ההקלטה המקורית חזרה" }); },
   loop() {
-    const t = T(), f = M.flat(t); if (M.isLoop(t)) { if (S.head < 5 || S.head > f.len - 5) return toast("גררו את הסמן בציר לנקודת ההתחלה החדשה, ואז לחצו שוב"); return commit(withTrack(M.rotateStart(t, S.head)), "שינוי נקודת התחלה", { head: 0, msg: "המסלול מתחיל עכשיו כאן" }); }
+    const t = T(), f = M.flat(t);  if (M.isLoop(t)) return acts.start();
     const s = f.pts[0], e = f.pts[f.pts.length - 1]; setMode("connect", { title: "הפיכה למסלול מעגלי", sub: "איך חוזרים להתחלה?", from: e, to: s, over: f, others: [{ title: "חזרה באותה דרך", pts: f.gaps.length ? null : f.pts.slice().reverse().map(p => [p[0], p[1], p[2], null]), kind: "other", color: t.color }].filter(o => o.pts), done: c => commit(withTrack(M.setClips(t, [...t.clips, c])), "הפיכה למעגלי", { msg: "המסלול מעגלי" }) });
   },
+  start() { setMode("start", { d: S.pick ?? (S.tip ? S.head : null) }); },
   exit() { openExit(); },
 };
 $("panel").addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; const a = b.dataset.act; (S.mode !== "edit" && modes[S.mode].acts?.[a] || acts[a])?.(b); });

@@ -136,7 +136,7 @@ const TC = { "אדום": ["#e0201b", "#e8651c", "#c8102e"], "כחול": ["#1d3fd
 export const cv = () => { const v = localStorage.getItem("tf_cv"); return v === "rg" || v === "by" ? v : ""; }, cvNames = () => { const v = localStorage.getItem("tf_names"); return v ? v === "1" : !!cv(); };
 const ci = () => ({ rg: 1, by: 2 })[cv()] || 0; export const trailHex = n => TC[n][ci()], trailCol = () => ["match", ["get", "cn"], ...Object.keys(TC).flatMap(k => [k, trailHex(k)]), ["get", "col"]];
 const SWAP = { "#15803d": "#055749", "#b91c1c": "#d9480f", "#dc2626": "#d9480f" }; export const cvc = c => cv() === "rg" && SWAP[c] || c;
-export const layerState = { base: "outdoor", trails: true, paths: true, zones: true, streams: true, pois: true, grid: true, contours: true, hillshade: true, relief: false, ...JSON.parse(localStorage.getItem("tf_layers") || "{}") };
+export const layerState = { base: "outdoor", trails: true, paths: true, zones: true, streams: true, pois: true, grid: true, km: true, contours: true, hillshade: true, relief: false, ...JSON.parse(localStorage.getItem("tf_layers") || "{}") };
 const setVis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
 function applyLook(name) {
   if (name === lookOn || !map.getLayer("hillshade")) return; lookOn = name;
@@ -160,7 +160,7 @@ export function applyLayers(other) {
   for (const id of ["paths-track", "paths-foot"]) setVis(id, vec && L.paths && !heat);
   for (const id of ["trails-casing", "trails-line", "trails-int", "trails-label"]) setVis(id, L.trails && !heat); setVis("trails-names", L.trails && !heat && cvNames());
   for (const id of ["zones-fill", "zones-line", "zones-label"]) setVis(id, L.zones); for (const id of ["zones-band", "zones-band2", "zones-edge"]) setVis(id, L.zones && topo);
-  setVis("pois", L.pois); for (const id of ["grid-lines", "grid-labels"]) setVis(id, L.grid); if (map.getLayer("grid-lines") && L.base === "sat") map.setPaintProperty("grid-lines", "line-color", "#ffffff"); else if (map.getLayer("grid-lines")) map.setPaintProperty("grid-lines", "line-color", "#1f2937");
+  setVis("pois", L.pois); setVis("km", L.km); for (const id of ["grid-lines", "grid-labels"]) setVis(id, L.grid); if (map.getLayer("grid-lines") && L.base === "sat") map.setPaintProperty("grid-lines", "line-color", "#ffffff"); else if (map.getLayer("grid-lines")) map.setPaintProperty("grid-lines", "line-color", "#1f2937");
   if (other !== true) localStorage.setItem("tf_layers", JSON.stringify(L));
 }
 export function streamKm(fc) {

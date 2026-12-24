@@ -78,3 +78,7 @@ test("חיבור: מפגש בהצטלבות הוא בדיוק בנקודת הח�
   const A = [at(0, 0), at(290, 0), at(325, 0)], B = [at(300, 22), at(300, -9), at(300, -400)], x = J(A, B), { c, f } = made(x); assert.ok(c.gap < 1, "פער " + c.gap); assert.ok(f.pts.every(p => (p[0] - 35) * K < 301.5), "נשאר זנב"); near(f.len, 700, 25);
 });
 test("חיבור: מקצה לקצה נשאר ברירת המחדל כשאין חפיפה", () => { const x = J(line(51), line(51, 10, 0, 600)); assert.equal(x.q.rev, false); assert.equal(x.q.before, false); near(x.q.a, 500); near(x.q.b, 0); });
+test("נקודת התחלה במסלול מעגלי: האורך נשמר, ומתחילים ומסיימים באותו מקום", () => {
+  const P = [...line(51), ...Array.from({ length: 50 }, (_, i) => at(500, (i + 1) * 10)), ...Array.from({ length: 50 }, (_, i) => at(490 - i * 10, 500)), ...Array.from({ length: 50 }, (_, i) => at(0, 490 - i * 10))], t = tr(P), r = M.rotateStart(t, 700), f = M.flat(r);
+  assert.ok(M.isLoop(t) && M.isLoop(r)); near(f.len, len(t), 1); assert.ok(hav(f.pts[0], at(500, 200)) < 1); assert.ok(hav(f.pts.at(-1), at(500, 200)) < 1); assert.equal(f.gaps.length, 0);
+});

@@ -352,3 +352,4 @@ body:has(#seam) .quick { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .mcard:hover canvas { transform: none; } }
 /* מספרי המפגשים על המפה, אותם מספרים כמו בכפתורים */
 .meetp { width: 1.375rem; height: 1.375rem; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--ink); color: #fff; font: 700 calc(11px * var(--f))/1 Heebo; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(17,24,39,.35); cursor: pointer; } .meetp::after { content: ""; position: absolute; inset: -0.5rem; }
+.nodem.one { padding: 0.1875rem; border-radius: 0.8125rem; } .nodem.one button { height: 2.5rem; padding: 0 0.75rem; }

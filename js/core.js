@@ -87,7 +87,7 @@ export function mark(ll, el, opt = {}) { const m = new maplibregl.Marker({ eleme
 // ---------- מפה ----------
 export function initMap(map) {
   S.map = map; const J = { "line-cap": "round", "line-join": "round" }, w = (a, b) => ["interpolate", ["linear"], ["zoom"], 9, a, 15, b];
-  for (const s of ["trk", "gaps", "sel", "orig", "alts", "draft", "ghost", "spots", "ends", "head"]) map.addSource(s, { type: "geojson", data: fc([]) });
+  for (const s of ["trk", "gaps", "sel", "orig", "alts", "draft", "ghost", "spots", "ends", "head", "km"]) map.addSource(s, { type: "geojson", data: fc([]) });
   const add = (id, source, paint, extra = {}) => map.addLayer({ id, type: "line", source, layout: J, paint, ...extra });
   const act = ["get", "act"], op = ["get", "op"];
   add("orig-l", "orig", { "line-color": "#111827", "line-width": w(2, 3.5), "line-opacity": .75, "line-dasharray": [1, 1.8] });
@@ -103,11 +103,27 @@ export function initMap(map) {
   const cv = document.createElement("canvas"); cv.width = cv.height = 36; const g = cv.getContext("2d"); g.lineCap = g.lineJoin = "round"; for (const [w, c] of [[11, "rgba(17,24,39,.82)"], [5.4, "#fff"]]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(13, 9); g.lineTo(23, 18); g.lineTo(13, 27); g.stroke(); } map.addImage("tf-dir", g.getImageData(0, 0, 36, 36), { pixelRatio: 3 });   // השם "arrow" תפוס במפת הבסיס, ולכן הופיע שם חץ אפור במקום שלנו
   endIcons(map);
   map.addLayer({ id: "trk-a", type: "symbol", source: "trk", filter: act, minzoom: 9.5, layout: { "symbol-placement": "line", "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 10, 60, 14, 90], "icon-size": ["interpolate", ["linear"], ["zoom"], 10, .7, 14, 1], "icon-rotation-alignment": "map", "icon-image": "tf-dir", "icon-allow-overlap": true, "icon-ignore-placement": true }, paint: { "icon-opacity": op } });
+  map.addLayer({ id: "km", type: "symbol", source: "km", layout: { "icon-image": ["get", "i"], "icon-padding": 1, "icon-rotation-alignment": "viewport", "icon-pitch-alignment": "viewport", "symbol-sort-key": ["get", "z"] }, paint: { "icon-opacity": ["get", "op"] } });
+  document.fonts?.load("600 10px Heebo").then(() => { for (const k of kmI) kmIcon(k, true); }, () => {});
   map.addLayer({ id: "spots", type: "circle", source: "spots", paint: { "circle-radius": 8, "circle-color": ["coalesce", ["get", "c"], "#dc2626"], "circle-opacity": .85, "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
   map.addLayer({ id: "ends", type: "symbol", source: "ends", layout: { "icon-image": ["get", "i"], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotation-alignment": "viewport", "symbol-sort-key": ["get", "z"] } });
-  map.on("zoom", () => { const f = endsF(); if (f && twin(f) !== S.twin) drawEnds(); });
+  map.on("zoom", () => { const f = endsF(); if (f && twin(f) !== S.twin) drawEnds(); if (kmKey() !== kmK) drawKm(); });
   map.addLayer({ id: "head", type: "circle", source: "head", paint: { "circle-radius": 7.5, "circle-color": "#111827", "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
   S.ready = true;
+}
+// ---------- מספרי קילומטרים: חרוז לבן קטן על הקו. בזום רחוק מדלגים, כדי שלא יצטופפו ----------
+const kmI = new Set(), kmStep = () => { const px = 1000 / (78271.5 * Math.cos(S.map.getCenter().lat * Math.PI / 180) / 2 ** S.map.getZoom()); return [1, 2, 5, 10, 20, 50].find(k => k * px >= 26) || 100; }, kmKey = () => kmStep() + "|" + Math.round(S.map.getZoom() * 2); let kmK = "";
+function kmIcon(k, again) {
+  const id = "tf-km-" + k; if (S.map.hasImage(id) && !again) return id; kmI.add(k); const R = 4, h = 17, w = [17, 21, 26][String(k).length - 1] || 30, c = document.createElement("canvas"); c.width = w * R; c.height = h * R; const g = c.getContext("2d"); g.scale(R, R);
+  g.beginPath(); g.roundRect(1, 1, w - 2, h - 2, (h - 2) / 2); g.fillStyle = "#fff"; g.fill(); g.lineWidth = .8; g.strokeStyle = "rgba(17,24,39,.5)"; g.stroke(); g.fillStyle = "#111827"; g.font = '600 9.5px Heebo, system-ui, sans-serif'; g.textAlign = "center"; const m = g.measureText(k); g.fillText(k, w / 2, h / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  const d = g.getImageData(0, 0, c.width, c.height); S.map.hasImage(id) ? S.map.updateImage(id, d) : S.map.addImage(id, d, { pixelRatio: R }); return id;
+}
+// from: מאיפה סופרים. במסך בחירת ההתחלה המספרים מתחלפים כבר תוך כדי הבחירה
+export function drawKm() {
+  if (!S.ready) return; kmK = kmKey(); const m = modes[S.mode], f = m.line ? m.line() : endsF(), out = []; if (!f || f.len < 1000) return setSrc("km", fc([]));
+  const from = m.from?.() || 0, st = kmStep(), at = d => { const p = G.pointAt(f.pts, f.cum, d); return [p, S.map.project([p[0], p[1]])]; }, tips = [at(from)[1], ...(from ? [] : [at(f.len)[1]]), ...(m.dots?.() || []).map(p => S.map.project([p[0], p[1]]))], ends = from ? 1 : 2, op = Math.max(.35, T()?.op ?? 1);
+  for (let k = st; k * 1000 < f.len; k += st) { const [p, q] = at((from + k * 1000) % f.len); if (tips.some((e, i) => Math.hypot(e.x - q.x, e.y - q.y) < (i < ends ? 21 : 12))) continue; out.push(ptf(p, { i: kmIcon(k), op, z: k % 10 ? k % 5 ? 2 : 1 : 0 })); }
+  setSrc("km", fc(out));
 }
 function ghostLine(lines) { if (reduce()) return; setSrc("ghost", fc(lines.map(l => ls(l)))); S.map.setPaintProperty("ghost-l", "line-opacity", .55); setTimeout(() => { if (S.mode === "edit") S.map.setPaintProperty("ghost-l", "line-opacity", 0); }, 60); setTimeout(() => { if (S.mode === "edit") { setSrc("ghost", fc([])); } S.map.setPaintProperty("ghost-l", "line-opacity", .5); }, 750); }
 // ---------- חוזק המסלולים על המפה ----------
@@ -124,13 +140,13 @@ const pool = { a: null, b: null }, wpM = [], gapM = [];
 export function renderMap() {
   if (!S.ready) return; const p = P(), t = T(); drawTracks();
   const f = t && !t.hidden && !S.hideEdit && !S.lift ? M.flat(t) : null;
-  drawEnds(); setSrc("gaps", fc(f ? f.gaps.map(g => ls([g.a, g.b])) : []));
+  drawEnds(); drawKm(); setSrc("gaps", fc(f ? f.gaps.map(g => ls([g.a, g.b])) : []));
   setSrc("orig", fc(S.showOrig && t ? origLines(t).map(l => ls(l)) : []));
   gapM.forEach(m => m.remove()); gapM.length = 0;
   if (f && S.mode === "edit") for (const g of f.gaps.slice(0, 8)) { const b = document.createElement("button"); b.className = "gapb"; b.innerHTML = ic("magnet") + "חיבור"; b.setAttribute("aria-label", `חיבור פער של ${Math.round(g.len)} מטר`); b.onclick = e => { e.stopPropagation(); modes.connect.gap(g); }; gapM.push(new maplibregl.Marker({ element: b }).setLngLat([(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2]).addTo(S.map)); }
   wpM.forEach(m => m.remove()); wpM.length = 0;
   for (const w of p.waypoints) { const b = document.createElement("button"); b.className = "wpm" + (w.lock ? " lock" : ""); b.title = w.name; b.setAttribute("aria-label", w.name + (w.lock ? ", נשמרת במסלול" : "")); b.onclick = e => { e.stopPropagation(); if (S.mode !== "edit" && S.mode !== "wp") return modes[S.mode].tap?.({ lng: w.p[0], lat: w.p[1] }, S.map.project([w.p[0], w.p[1]])); setMode("wp", { w }); }; wpM.push(new maplibregl.Marker({ element: b, anchor: "bottom" }).setLngLat(w.p).addTo(S.map)); }
-  drawSel(); drawHead();
+  drawSel(); drawHead(); drawFrom();
 }
 // התחלה: משולש "נגן" בירוק. סוף: ריבוע "עצור" באדום. כשהם נופלים על אותו מקום במסך (מסלול מעגלי) מופיע תג אחד עם שניהם
 function endIcons(map) {
@@ -147,7 +163,7 @@ export function applyCv(v, names) {
 } applyCv();
 const endsF = () => { const t = T(); return t && !t.hidden && !S.hideEdit && !S.lift ? M.flat(t) : null; };
 const twin = f => { const a = f.pts[0], b = f.pts[f.pts.length - 1], p = S.map.project([a[0], a[1]]), q = S.map.project([b[0], b[1]]); return Math.hypot(p.x - q.x, p.y - q.y) < 19; };
-function drawEnds() { const f = endsF(), e = []; if (f) { const a = f.pts[0], b = f.pts[f.pts.length - 1]; S.twin = twin(f); if (S.twin) e.push(ptf(a, { i: "tf-both", z: 2 })); else e.push(ptf(b, { i: "tf-end", z: 1 }), ptf(a, { i: "tf-start", z: 2 })); } setSrc("ends", fc(e)); }
+function drawEnds() { const f = modes[S.mode].from?.() ? null : endsF(), e = []; if (f) { const a = f.pts[0], b = f.pts[f.pts.length - 1]; S.twin = twin(f); if (S.twin) e.push(ptf(a, { i: "tf-both", z: 2 })); else e.push(ptf(b, { i: "tf-end", z: 1 }), ptf(a, { i: "tf-start", z: 2 })); } setSrc("ends", fc(e)); }
 // האם המסלול שונה מהקובץ שנפתח. השלמת גבהים או פיצול לא נחשבים שינוי
 const CH = new WeakMap(); export function changed(t) {
   if (CH.has(t)) return CH.get(t); const o = origLines(t); let r = false;
@@ -166,11 +182,22 @@ function drawSel() {
     else if (S.dragM !== k) pool[k].setLngLat([q[0], q[1]]);
   }
 }
+// מסלול מעגלי: אחרי נגיעה בקו מופיע לידה כפתור שהופך אותה להתחלה
+let fromM = null; const fromPos = (m, p) => { const q = S.map.project([p[0], p[1]]), w = innerWidth, half = m.getElement().offsetWidth / 2 + 8, up = q.y + 80 > $("panel").getBoundingClientRect().top; m.setLngLat([p[0], p[1]]).setOffset([G.clamp(q.x, half, Math.max(half, w - half)) - q.x, up ? -86 : 44]); };
+function drawFrom() {
+  fromM?.remove(); fromM = null; const t = T(); if (!t || t.hidden || S.mode !== "edit" || S.pick == null || !canStart(t, S.pick)) return; const el = document.createElement("div"), f = M.flat(t); el.className = "nodem one"; el.innerHTML = `<button>${ic("begin")}להתחיל מכאן</button>`;
+  el.onclick = e => { e.stopPropagation(); if (e.target.closest("button")) startAt(S.pick); }; const p = G.pointAt(f.pts, f.cum, S.pick); fromM = new maplibregl.Marker({ element: el }).setLngLat([p[0], p[1]]).addTo(S.map); fromPos(fromM, p);
+}
+export const canStart = (t, d) => d != null && M.isLoop(t) && d > 5 && d < M.flat(t).len - 5;
+export function startAt(d) {
+  const t = T(), x = M.rotateStart(t, d), g = M.flat(x).gaps, more = g.length > M.flat(t).gaps.length; hideToast();
+  commit(withTrack(x), "שינוי נקודת ההתחלה", { head: 0, msg: more ? `המסלול מתחיל כאן. נשאר פער של ${mt(Math.max(...g.map(q => q.len)))} במקום ההתחלה הקודם` : "המסלול מתחיל ונגמר כאן" });
+}
 function dragHandle(k, m) { learn("hands");                    // הידית נשארת על המסלול, וממשיכה באותו מעבר גם כשהמסלול חוצה את עצמו
   S.dragM = k; const f = M.flat(T()), ll = m.getLngLat(), cur = S.sel ? S.sel[k] : S.pick, win = Math.max(300, f.len * .06), p = [ll.lng, ll.lat];
   let q = G.nearestOn(p, f.pts, f.cum, cur - win, cur + win); const all = G.nearestOn(p, f.pts, f.cum); if (q.dist > all.dist * 3 + 60) q = all;
   if (S.sel) { let { a, b } = S.sel; if (k === "a") a = Math.min(q.d, b - 5); else b = Math.max(q.d, a + 5); S.sel = { a: Math.max(0, a), b: Math.min(f.len, b) }; S.head = S.sel[k]; } else S.pick = S.head = q.d;
-  const c = G.pointAt(f.pts, f.cum, S.sel ? S.sel[k] : S.pick); m.setLngLat([c[0], c[1]]); drawSel(); drawHead(); tl.a = S.sel?.a ?? 0; tl.b = S.sel?.b ?? f.len; tl.head = S.head; tl.draw(); liveStats();
+  const c = G.pointAt(f.pts, f.cum, S.sel ? S.sel[k] : S.pick); m.setLngLat([c[0], c[1]]); if (fromM) fromPos(fromM, c); drawSel(); drawHead(); tl.a = S.sel?.a ?? 0; tl.b = S.sel?.b ?? f.len; tl.head = S.head; tl.draw(); liveStats();
 }
 // בועה עם המרחק מההתחלה והגובה, על המפה ועל הגרף יחד
 let tipM = null;
@@ -209,7 +236,7 @@ function renderTools() {
   const paste = S.board ? tb("paste", "paste", "הדבקה") : "", rest = M.canRestore(t, a, b) ? tb("restore", "restore", "להקלטה המקורית") : "";
   $("pb").innerHTML = `<div class="tools" role="toolbar">${partial()
     ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("look", "half", "נראות במפה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + paste + tb("unsel", "x", "ביטול בחירה")
-    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("look", "half", "נראות במפה") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
+    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("look", "half", "נראות במפה") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + (M.isLoop(t) ? tb("start", "begin", "נקודת התחלה") : tb("loop", "loop", "הפיכה למעגלי")) + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
 }
 export function render(animate) {
   const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
@@ -258,7 +285,7 @@ export function editTap(ll, pt) {
   }
   if (hit.t.id !== P().active) { activate(hit.t.id); return toast(`עורכים עכשיו את ${esc(hit.t.name)}`, { ms: 2500 }); }
   const c = G.passes(p, hit.f.pts, hit.f.cum, tol).map(x => x.d);
-  if (S.pick == null) { S.sel = null; S.pick = S.head = c[0]; S.tip = true; S.cands = c; render(); toast("עכשיו הקישו על נקודת הסיום של הקטע", c.length > 1 ? { act: "המעבר השני", fn: () => { const i = (S.cands.indexOf(S.pick) + 1) % S.cands.length; S.pick = S.head = S.cands[i]; render(); } } : {}); }
+  if (S.pick == null) { S.sel = null; S.pick = S.head = c[0]; S.tip = true; S.cands = c; render(); toast(canStart(hit.t, S.pick) ? "לבחירת קטע: הקישו גם על הסוף שלו" : "עכשיו הקישו על נקודת הסיום של הקטע", c.length > 1 ? { act: "המעבר השני", fn: () => { const i = (S.cands.indexOf(S.pick) + 1) % S.cands.length; S.pick = S.head = S.cands[i]; render(); } } : {}); }
   else {
     const a0 = S.pick, o = c.slice().sort((x, y) => Math.abs(x - a0) - Math.abs(y - a0)).filter(d => Math.abs(d - a0) > 10); if (!o.length) return; let i = 0;
     const put = () => { S.sel = { a: Math.min(a0, o[i]), b: Math.max(a0, o[i]) }; S.pick = null; S.head = o[i]; if (S.sheet.get() === "fold") S.sheet.set("open"); render(); }; put();

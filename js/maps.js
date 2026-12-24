@@ -2,8 +2,8 @@
 // "השוואת מפות בלייב" מחליפה אותה בשורה נמוכה של תמונות חיות, ותפר שגוררים בין שתי מפות של אותו מקום
 import { S, $ } from "./core.js"; import { ic } from "./icons.js"; import { layerState as L, applyLayers, dressMap } from "./mapbase.js";
 const MAPS = [["outdoor", "טיולים"], ["ihm", "Israel Hiking"], ["otm", "טופו"], ["sat", "לוויין"], ["white", "מפה לבנה"]], nameOf = k => MAPS.find(m => m[0] === k)[1];
-const SHOW = [["trails", "שבילים מסומנים"], ["paths", "שבילים לא מסומנים ודרכי עפר"], ["zones", "שמורות ושטחי אש"], ["streams", "נחלים"], ["pois", "נקודות עניין"], ["grid", "רשת ריבועים של ק״מ"], ["contours", "קווי גובה"], ["hillshade", "הצללת תבליט"], ["relief", "מפת חום של גובה"]];
-const HEAVY = ["trk", "gaps", "sel", "orig", "alts", "draft", "ghost", "spots", "ends", "head", "nav-p", "nav-b", "rec", "grid", "trails", "streams", "zones", "pois", "contour-src"], el = $("layers"), slow = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SHOW = [["trails", "שבילים מסומנים"], ["paths", "שבילים לא מסומנים ודרכי עפר"], ["zones", "שמורות ושטחי אש"], ["streams", "נחלים"], ["pois", "נקודות עניין"], ["km", "מספרי ק״מ על המסלול"], ["grid", "רשת ריבועים של ק״מ"], ["contours", "קווי גובה"], ["hillshade", "הצללת תבליט"], ["relief", "מפת חום של גובה"]];
+const HEAVY = ["trk", "gaps", "sel", "orig", "alts", "draft", "ghost", "spots", "ends", "head", "km", "nav-p", "nav-b", "rec", "grid", "trails", "streams", "zones", "pois", "contour-src"], el = $("layers"), slow = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 let on = false, cmp = false, seam = null, last = null, shots = null;
 
 function list() {
