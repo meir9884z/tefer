@@ -12,7 +12,7 @@ let C = null, token = 0;
 const COL = { line: "#111827", trail: "#0b6bcb", get gentle() { return cvc("#15803d"); }, direct: "#ea580c", other: "#7c3aed" };
 modes.connect = {
   gap(g) { const t = T(), k = g.clip, X = { ...t, clips: t.clips.slice(0, k) }, Y = { ...t, clips: t.clips.slice(k) }; link({ X, Y, x: M.flat(X).len, y: 0, title: "חיבור לפי שבילים" }, (E, c) => commit(withTrack(M.setClips(t, [...E.a, c, ...E.b])), "חיבור פער", { msg: "החלקים חוברו" })); },
-  enter(o) { C = { vias: [], past: [], next: [], opts: [], on: null, others: [], ...o }; if (C.ends) S.hideEdit = true; if (C.aim) { return void S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); } compute(); if (C.to) fit([[C.from, C.to]], 15); else fit([[C.from, C.from]], 14); S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); },
+  enter(o) { C = { vias: [], past: [], next: [], opts: [], on: null, others: [], ...o }; if (C.ends) S.hideEdit = true; S.wide = () => { const l = C?.opts.filter(o => o.st === "ok" && o.kind !== "other").map(o => o.line); if (l?.length && !C.moved) fit(l); }; if (C.aim) { return void S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); } compute(); if (C.to) fit([[C.from, C.to]], 15); else fit([[C.from, C.from]], 14); S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); },
   leave() { token++; S.map.off("dragstart", C.stop); S.hideEdit = false; C = S.refit = null; },
   html() {
     if (C.aim) return exitHtml();
@@ -398,7 +398,7 @@ function link(o, done) {
 // ================= סדר קטעים =================
 let K = null;
 modes.clips = {
-  enter() { K = { i: 0 }; },
+  enter() { K = { i: 0 }; S.wide = () => fit([M.flat(T()).pts]); },
   html() {
     const t = T(), f = M.flat(t); K.i = Math.min(K.i, t.clips.length - 1); const c = t.clips[K.i];
     return { head: head("סדר הקטעים", "החזיקו קטע וגררו כדי להזיז אותו"), body: `<div class="film">${t.clips.map((c, i) => { const g = f.gaps.find(g => g.clip === i), [a, b] = f.clipRange(i), e = eles(f).slice(f.start[i], f.start[i + 1]), k = Math.max(1, e.length >> 5); return (g ? `<button class="hole" data-act="gap" data-v="${i}" aria-label="חיבור הפער">${ic("plus")}</button>` : "") + `<div class="clip" role="button" tabindex="0" data-act="sel" data-v="${i}" aria-pressed="${i === K.i}"><b>${km(b - a)}</b>${spark(e.filter((_, j) => j % k === 0), t.color)}<span>${M.KINDS[c.kind]}</span></div>`; }).join("")}</div>
@@ -423,7 +423,7 @@ function filmDrag(film) {
 // ================= קיצור למרחק יעד =================
 let X = null; const xCards = () => X.opts.map((o, i) => `<button class="opt" data-act="pick" data-v="${i}" aria-pressed="${i === X.on}"><h5>${o.title}</h5><span class="big">${km(o.len)}</span><span class="m">${o.note}</span></button>`).join("") || "<p>אין דרך לקצר לאורך הזה בלי לוותר על מקום ששמרתם במסלול.</p>";
 modes.shorten = {
-  enter() { const L = M.flat(T()).len; X = { L, target: Math.round(L * .7 / 100) * 100, on: 0, extra: [] }; opts(); fit([M.flat(T()).pts]); },
+  enter() { const L = M.flat(T()).len; X = { L, target: Math.round(L * .7 / 100) * 100, on: 0, extra: [] }; opts(); S.wide = () => fit([M.flat(T()).pts]); S.wide(); },
   html() { return { head: head("קיצור אורך המסלול", "", { ok: "קיצור", okDis: !X.opts[X.on] }), body: `<div style="display:flex;align-items:baseline;justify-content:space-between"><span class="st"><b id="x-t">${km(X.target)}</b></span><small class="note">מתוך ${km(X.L)}</small></div><input type="range" id="x-r" aria-label="מרחק יעד" min="${Math.ceil(X.L * .1 / 100) * 100}" max="${Math.floor(X.L / 100) * 100}" step="100" value="${X.target}"><div class="cards">${xCards()}</div><button class="btn" style="width:100%;margin-top:6px" data-act="find" ${X.busy ? "disabled" : ""}>${X.busy ? spin + " בודק קיצורי דרך…" : ic("path") + "חיפוש קיצורי דרך בשבילים"}</button>${X.msg ? `<p class="note">${X.msg}</p>` : ""}${P().waypoints.some(w => w.lock) ? `<p class="note">המקומות ששמרתם נשארים במסלול.</p>` : ""}` }; },
   bind(B) { const r = B.querySelector("#x-r"); let raf = 0; r.oninput = () => { X.target = +r.value; B.querySelector("#x-t").innerHTML = km(X.target); if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!X) return; const id = X.opts[X.on]?.id; X.extra = []; X.msg = ""; opts(); X.on = Math.max(0, X.opts.findIndex(o => o.id === id)); B.querySelector(".cards").innerHTML = xCards(); $("ph").querySelector(".pillb").disabled = !X.opts[X.on]; modes.shorten.draw(); }); }; r.onchange = () => { X.extra = []; X.msg = ""; opts(); X.on = Math.min(X.on, Math.max(0, X.opts.length - 1)); render(); }; },
   draw() { const f = M.flat(T()), o = X.opts[X.on]; S.map.setPaintProperty("ghost-l", "line-opacity", 1); setSrc("ghost", fc(o ? o.cuts.flatMap(c => sub(f, ...c)).map(l => ls(l, { c: "#ffffff" })) : [])); setSrc("spots", fc(o ? o.cuts.flatMap(([a, b]) => [a > 1 ? ptf(G.pointAt(f.pts, f.cum, a), { c: "#b91c1c" }) : null, b < f.len - 1 ? ptf(G.pointAt(f.pts, f.cum, b), { c: "#15803d" }) : null].filter(Boolean)) : [])); setSrc("alts", fc(o?.line ? [ls(o.line, { c: COL.trail, on: true, dash: false })] : [])); },

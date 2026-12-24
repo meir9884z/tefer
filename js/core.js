@@ -70,7 +70,7 @@ export function activate(id) { if (P().active === id) return; S.tip = false; qui
 
 // ---------- מצבים (חלוניות) ----------
 export function setMode(name, data) {
-  modes[S.mode]?.leave?.(); S.tip = false; S.hov = null; clearOverlays(); if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; S.sheet?.set("open", true); modes[name].enter?.(data); render();
+  modes[S.mode]?.leave?.(); S.tip = false; S.hov = null; clearOverlays(); S.wide = null; S.dragged = false; if (name !== "edit") hideToast(); S.mode = name; document.body.dataset.mode = name; S.sheet?.set("open", true); modes[name].enter?.(data); render();
 }
 export const closeMode = () => setMode("edit");
 export const head = (title, sub = "", { ok, okDis, back = true, extra = "" } = {}) => `${back ? `<button class="rb" data-act="close" aria-label="סגירה">${ic("x")}</button>` : ""}<div class="ttl">${title}${sub ? `<small>${sub}</small>` : ""}</div>${extra}${ok ? `<button class="pillb" data-act="ok" ${okDis ? "disabled" : ""}>${ic("check")}${ok}</button>` : ""}`;
@@ -79,7 +79,8 @@ export const backFwd = (b, f) => `<button class="rb" data-act="undo" ${b ? "" : 
 // גודל הכפתורים והכיתוב. בטלפון ברירת המחדל קטנה, כדי להשאיר מקום למפה
 export const SIZES = [["xs", "קטן מאוד", .72, .86], ["s", "קטן", .82, .92], ["m", "רגיל", 1, 1], ["l", "גדול", 1.12, 1.08]];
 export const size = () => localStorage.getItem("tf_size") || (Math.min(innerWidth, innerHeight) < 600 || matchMedia("(pointer: coarse)").matches ? "s" : "m");
-export function applySize(v) { if (v) localStorage.setItem("tf_size", v); const [, , u, f] = SIZES.find(x => x[0] === size()) || SIZES[2], r = document.documentElement.style; r.fontSize = 16 * u + "px"; r.setProperty("--f", f); document.documentElement.dataset.size = size(); } applySize();
+export function applySize(v) { if (v) localStorage.setItem("tf_size", v); const [, , u, f] = SIZES.find(x => x[0] === size()) || SIZES[2], r = document.documentElement.style, w = Math.min(innerWidth, innerHeight), c = Math.max(.84, Math.min(1, w / 340));
+  r.fontSize = 16 * u * c + "px"; r.setProperty("--f", (f * c).toFixed(3)); document.documentElement.dataset.size = size(); } applySize(); addEventListener("resize", () => applySize());   // מסך שהכול בו מוגדל הוא צר מאוד: מקטינים קצת כדי שהכול ייכנס
 export const overlay = [];
 export function mark(ll, el, opt = {}) { const m = new maplibregl.Marker({ element: el, ...opt }).setLngLat([ll[0], ll[1]]).addTo(S.map); overlay.push(m); return m; }
 
@@ -180,7 +181,7 @@ function tip(d) {
 }
 const hover = d => { if (S.mode !== "edit" || S.pick != null) return; const t = T(); if (!t) return; S.hov = d; liveStats(); if (d == null) return drawHead(); tip(d); const f = M.flat(t); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, d))])); };
 function drawHead() { tip(S.tip ? S.head : null); const t = T(); if (!t || t.hidden || S.mode !== "edit") return setSrc("head", fc([])); const f = M.flat(t); if (S.head < 1 || S.head > f.len - 1) return setSrc("head", fc([])); setSrc("head", fc([ptf(G.pointAt(f.pts, f.cum, S.head))])); }
-export function pad() { const h = $("panel").offsetHeight; return { top: Math.min(120, innerHeight * .16), bottom: Math.min(h + 40, innerHeight * .62), left: 44, right: 60 }; }
+export function pad() { const h = $("panel").offsetHeight; return { top: Math.min(130, innerHeight * .2), bottom: Math.min(h + 40, innerHeight * .62), left: 44, right: 60 }; }
 export function fit(lines, max = 16) { const pts = lines.flat(); if (!pts.length) return; const b = G.bbox(pts, 60); S.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: pad(), maxZoom: max, duration: reduce() ? 0 : 700 }); }
 
 // ---------- ציר ----------
@@ -207,8 +208,8 @@ function renderTools() {
   const t = T(), f = M.flat(t), [a, b] = selR(), k = JSON.stringify([partial(), S.pick != null, t.id, changed(t), canSplit(t), t.clips.some(c => c.kind === "rec"), !!S.board, M.canRestore(t, a, b), M.isLoop(t), f.gaps.length, t.clips.length > 1, P().tracks.length > 1]); if (k === toolKey && $("pb").querySelector(".tools")) return; toolKey = k;
   const paste = S.board ? tb("paste", "paste", "הדבקה") : "", rest = M.canRestore(t, a, b) ? tb("restore", "restore", "להקלטה המקורית") : "";
   $("pb").innerHTML = `<div class="tools" role="toolbar">${partial()
-    ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + paste + tb("unsel", "x", "ביטול בחירה")
-    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
+    ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("look", "half", "נראות במפה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + paste + tb("unsel", "x", "ביטול בחירה")
+    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("look", "half", "נראות במפה") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
 }
 export function render(animate) {
   const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
@@ -220,8 +221,8 @@ export function render(animate) {
       renderTools(); $("tl-a").textContent = "התחלה"; $("tl-b").innerHTML = km(f.len);
       tl.set(f, eles(f), t.color, { a: S.sel?.a ?? 0, b: S.sel?.b ?? f.len, head: S.head, marks: M.lockPos(t, P().waypoints), clips: t.clips.slice(1).map((_, i) => f.cum[f.start[i + 1]]), animate }); liveStats();
     }
-  } else { toolKey = ""; const sc = $("pb").querySelector(".body")?.scrollTop, cs = $("pb").querySelector(".cards")?.scrollLeft, h = m.html(); $("ph").innerHTML = h.head; $("pb").innerHTML = `<div class="body" ${S.same === S.mode ? 'style="animation:none"' : ""}>${h.body}</div>`; const B = $("pb").firstChild; if (S.same === S.mode) { B.scrollTop = sc || 0; const c = B.querySelector(".cards"); if (c && cs) c.scrollLeft = cs; }
-    const c0 = B.querySelector(".cards"), on = c0?.querySelector('[aria-pressed="true"]'); if (on) { const r = on.getBoundingClientRect(), q = c0.getBoundingClientRect(), dx = r.left < q.left + 16 ? r.left - q.left - 16 : r.right > q.right - 16 ? r.right - q.right + 16 : 0; if (dx) c0.scrollBy({ left: dx, behavior: S.same === S.mode ? "smooth" : "auto" }); } m.bind?.(B); }
+  } else { toolKey = ""; const sc = $("pb").querySelector(".body")?.scrollTop, cs = $("pb").querySelector(".cards, .film")?.scrollLeft, h = m.html(); $("ph").innerHTML = h.head; $("pb").innerHTML = `<div class="body" ${S.same === S.mode ? 'style="animation:none"' : ""}>${h.body}</div>`; const B = $("pb").firstChild; if (S.same === S.mode) { B.scrollTop = sc || 0; const c = B.querySelector(".cards, .film"); if (c && cs) c.scrollLeft = cs; }
+    const c0 = B.querySelector(".cards, .film"), on = c0?.querySelector('[aria-pressed="true"]'); if (on) { const r = on.getBoundingClientRect(), q = c0.getBoundingClientRect(), dx = r.left < q.left + 16 ? r.left - q.left - 16 : r.right > q.right - 16 ? r.right - q.right + 16 : 0; if (dx) c0.scrollBy({ left: dx, behavior: S.same === S.mode ? "smooth" : "auto" }); } m.bind?.(B); }
   S.same = S.mode; cutEdge(); S.onRender?.(); renderMap(); m?.draw?.(); S.sheet?.sync(); tick();
 }
 function renderChips() {
@@ -229,7 +230,7 @@ function renderChips() {
   if (p.active !== S.chip) { const first = S.chip === undefined; S.chip = p.active; $("tracks").querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: first || reduce() ? "auto" : "smooth" }); }
 }
 new ResizeObserver(() => { const h = $("panel").offsetHeight; document.documentElement.style.setProperty("--panel-h", `calc(${h}px + var(--edge) - .5rem)`); cutEdge(); if ($("panel").classList.contains("moving")) return; document.body.classList.toggle("tall", h > innerHeight * .5); S.refit?.(); }).observe($("panel"));
-S.sheet = sheet($("panel"), $("ph"), [$("tl-wrap"), $("pb")], $("tl"), () => { document.body.classList.toggle("tall", $("panel").offsetHeight > innerHeight * .5); tick(); });
+S.sheet = sheet($("panel"), $("ph"), [$("tl-wrap"), $("pb")], $("tl"), () => { document.body.classList.toggle("tall", $("panel").offsetHeight > innerHeight * .5); if (S.wide && !S.dragged) S.wide(); tick(); });
 
 // ---------- מה מלמדים, לפי הסדר ----------
 const phone = () => innerWidth < 900 && matchMedia("(pointer: coarse)").matches, editing = () => S.mode === "edit" && !!T() && S.sheet.get() !== "fold";
@@ -240,6 +241,7 @@ lesson({ k: "clip", text: "מחזיקים קטע וגוררים כדי לשנו�
 lesson({ k: "dn", text: "אפשר להוריד את החלונית ולראות יותר מפה", when: () => phone() && editing() && !S.sel && S.sheet.get() === "open", run: () => hop($("panel"), "translate(0,40px)") });
 lesson({ k: "up", text: "מרימים את החלונית כדי להמשיך לערוך", when: () => phone() && !!T() && S.sheet.get() === "fold", run: () => hop($("panel"), "translate(0,-34px)") });
 lesson({ k: "more", text: "מרימים את הפס: גרף גדול וכל הכלים", when: () => editing() && !S.sel && S.sheet.get() === "open", run: () => hop($("grab"), "translate(0,-9px)") });
+lesson({ k: "opts", text: "מורידים את החלונית ומחליקים בין האפשרויות", when: () => phone() && S.mode === "connect" && S.sheet.get() === "open" && $("pb").querySelectorAll(".opt[data-act]").length > 1, run: () => hop($("panel"), "translate(0,40px)") });
 lesson({ k: "tools", text: "מחליקים את הכלים הצידה, יש עוד", when: () => { const t = $("pb").querySelector(".tools"); return phone() && editing() && !!t && t.scrollWidth > t.clientWidth + 40; }, run: () => hop([...$("pb").querySelectorAll(".tools .t")], "translate(46px,0)") });
 function cutEdge() { const b = $("pb").querySelector(".body"); b?.classList.toggle("cut", b.scrollHeight - b.scrollTop - b.clientHeight > 8); };
 $("pb").addEventListener("scroll", cutEdge, { capture: true, passive: true });

@@ -1,5 +1,5 @@
 // פתיחה מהטלפון עצמו, עם קליטה או בלי, וקבלת קבצים מתפריט השיתוף של אנדרואיד
-const V = "tefer-v37", TILES = "tefer-tiles", BASE = "tefer-base", MAX = 4000, LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+const V = "tefer-v38", TILES = "tefer-tiles", BASE = "tefer-base", MAX = 4000, LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 const CORE = ["./", "index.html", "app.css", "manifest.webmanifest", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/maplibre-contour.js", "vendor/rtl-text.js", "img/icon-192.png", ...["pick", "join", "draw", "short", "share", "nav"].map(n => `img/intro/${n}.jpg`), ...["app", "core", "modes", "model", "geo", "formats", "smart", "route", "store", "timeline", "icons", "intro", "tour", "mapbase", "mvt", "terrain-core", "terrain-worker", "graph", "trail-worker", "ranger", "card", "teach", "sheet", "match", "coords", "follow", "nav", "ele", "wake", "recorder", "rec", "drive", "driveui", "offline", "places"].map(n => `js/${n}.js`)];
 // גרסה חדשה יורדת ברקע, ורק בקליטה טובה. עד שהיא שלמה, וגם אחרי זה עד רענון, האתר ממשיך מהגרסה ששמורה בטלפון
 async function setup() {
