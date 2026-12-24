@@ -1,5 +1,5 @@
 // תפירת ההצמדה: כל נקודה בהקלטה קיבלה (או לא) מקום על שביל. מה שתואם עובר לשביל, ומה שאין לו שביל נשאר בדיוק כמו שהוקלט
-import { hav, nearestOn, cumLen, bbox, pointAt, lowerIdx } from "./geo.js";
+import { hav, nearestOn, cumLen, bbox, pointAt, lowerIdx, inPoly } from "./geo.js";
 const along = (L, a, b) => {                   // הגיאומטריה של שביל בין שני מקומות עליו, לשני הכיוונים
   const r = b < a, [x, y] = r ? [b, a] : [a, b], o = [pointAt(L.l, L.c, x)]; for (let i = lowerIdx(L.c, x) + 1; i < L.l.length && L.c[i] < y; i++) o.push(L.l[i]); o.push(pointAt(L.l, L.c, y)); if (r) o.reverse(); return o.map(p => [p[0], p[1]]);
 };
@@ -29,3 +29,9 @@ export function localMatch(s, lines, R = 70) {
 }
 export function trailShare(pts, cum, lines, R = 25) { const L = nearLines(pts, lines, R), len = cum[cum.length - 1]; if (!L.length || !len) return 0; const st = Math.max(40, len / 500); let on = 0, k = 0; for (let d = 0; d <= len; d += st, k++) { const p = pointAt(pts, cum, d); if (L.some(l => nearestOn(p, l.l, l.c).dist <= R)) on++; } return on / k; }
 export const featLines = fc => fc.features.flatMap(f => f.geometry?.type === "LineString" ? [f.geometry.coordinates] : f.geometry?.type === "MultiLineString" ? f.geometry.coordinates : []);
+// כמה מטרים בתוך שמורה או גן לאומי בישראל, רחוק משביל שמסומן בצבע
+export function offMarked(L, marked, zones, R = 25) {
+  const Z = zones.filter(f => f.properties.k === "nr" && !/[\u0600-\u06ff]/.test(f.properties.name || "")).map(f => { const p = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates; return { p, b: bbox(p.flatMap(q => q[0])) }; }); let m = 0;
+  for (const l of L) { if (l.length < 2) continue; const c = cumLen(l), len = c[c.length - 1], n = Math.max(1, Math.round(len / Math.max(20, len / 800))), near = nearLines(l, marked, R); for (let i = 0; i < n; i++) { const p = pointAt(l, c, len * (i + .5) / n); if (Z.some(z => p[0] >= z.b[0] && p[0] <= z.b[2] && p[1] >= z.b[1] && p[1] <= z.b[3] && z.p.some(q => inPoly(p, q))) && !near.some(x => nearestOn(p, x.l, x.c).dist <= R)) m += len / n; } }
+  return m;
+}

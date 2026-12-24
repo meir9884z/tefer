@@ -17,26 +17,48 @@ function dock(line, a, b) {
   return { line: l, stub: (s > 25 ? s : 0) + (e > 25 ? e : 0) };
 }
 export class RouteError extends Error {}
-export async function trailRoutes(stops, alternates = 2, raw = false) {
-  if (navigator.onLine === false) throw new RouteError("אין חיבור לרשת, ולכן אי אפשר לחפש שבילים");
-  const a = stops[0], b = stops[stops.length - 1]; let lines = [];
-  try {
+// עובד ברקע: כל קריאה מקבלת מספר, והתשובה חוזרת אליה
+function bg(url) {
+  let worker = null, seq = 0; const wait = new Map();
+  return (msg, onStep, transfer) => {
+    if (!worker) { worker = new Worker(url, { type: "module" });
+      worker.onmessage = ({ data: d }) => { const w = wait.get(d.id); if (!w) return; if (d.step) return w.onStep?.(d.step); wait.delete(d.id); d.error ? w.no(new Error(d.error)) : w.ok(d); };
+      worker.onerror = e => { for (const w of wait.values()) w.no(new Error(e.message || "worker")); wait.clear(); worker.terminate(); worker = null; }; }
+    const id = ++seq; return new Promise((ok, no) => { wait.set(id, { ok, no, onStep }); worker.postMessage({ ...msg, id }, transfer); });
+  };
+}
+const call = bg(new URL("./terrain-worker.js", import.meta.url)), phone = bg(new URL("./trail-worker.js", import.meta.url));
+// קודם הרשת. בלי קליטה, או כשהיא לא עונה תוך 3 שניות, מחשבים בטלפון מהמפות השמורות. מי שמסיים ראשון קובע
+let slow = 0; const OFF = "בלי קליטה מחפשים דרך במפות ששמורות בטלפון, וכאן לא נמצאה דרך כזאת";
+async function hedge(online, local) {
+  if (navigator.onLine === false) return local(); const t0 = Date.now(); let over = false;
+  const net = online().then(v => { over = true; if (Date.now() - t0 < 2500) slow = 0; return v; }), go = Promise.race([new Promise(ok => setTimeout(ok, Date.now() - slow < 60000 ? 0 : 3000)), net.then(() => {}, () => {})]);
+  const loc = go.then(() => { if (over) throw 0; return local(); }).then(v => { if (!over) slow = Date.now(); return v; });
+  try { return await Promise.any([net, loc]); } catch (e) { throw e.errors?.[0] || e; }
+}
+const phoneLines = async m => { const r = await phone(m).catch(() => null); if (!r?.out) throw new RouteError(OFF); return r.out; };
+export const trailRoutes = async (stops, alternates = 2, raw = false) => shape(stops, await hedge(() => netRoutes(stops, alternates), () => phoneLines({ mode: "routes", stops, alt: alternates })), raw);
+async function netRoutes(stops, alternates) {
+  let lines = []; try {
     const j = await post("route", { ...PED, locations: stops.map(p => ({ lat: p[1], lon: p[0] })), ...(stops.length === 2 && alternates ? { alternates } : {}) });
     lines = [legs(j.trip), ...(j.alternates || []).map(x => legs(x.trip))];
   } catch {
     try { const j = await net(`${BR}?lonlats=${stops.map(p => p[0].toFixed(6) + "," + p[1].toFixed(6)).join("|")}&profile=hiking-mountain&alternativeidx=0&format=geojson`, {}, 20000); lines = [j.features[0].geometry.coordinates.map(c => [c[0], c[1]])]; }
     catch { throw new RouteError("לא נמצא חיבור בשבילים ממופים, או ששירות הניתוב לא זמין כרגע"); }
-  }
+  } return lines;
+}
+function shape(stops, lines, raw) {
+  const a = stops[0], b = stops[stops.length - 1];
   const direct = lineLen(stops), out = [];
   for (const l of lines) { if (l.length < 2) continue; if (raw) { out.push({ raw: l }); continue; } const d = dock(l, a, b), len = lineLen(d.line); if (d.stub > direct * .7 && direct > 60) continue; if (out.some(o => Math.abs(o.len - len) < len * .015)) continue; out.push({ ...d, len, far: len > direct * 4 + 300 && len - direct > 3000 }); }
   if (!out.length) throw new RouteError("אין שביל ממופה שמחבר בין הנקודות");
   return out;
 }
 // כמה קטעים בבקשה אחת, כל אחד בנפרד. כך הנקודה שביניהם נופלת על אותו מקום בשביל משני הצדדים
-export async function trailLegs(stops, through = false) {
-  if (navigator.onLine === false) throw new RouteError("אין חיבור לרשת, ולכן אי אפשר לחפש שבילים");
+export const trailLegs = (stops, through = false) => hedge(() => netLegs(stops, through), () => phoneLines({ mode: "legs", stops, through }));
+async function netLegs(stops, through) {
   try { const j = await post("route", { ...PED, locations: stops.map((p, i) => ({ lat: p[1], lon: p[0], type: through && i && i < stops.length - 1 ? "break_through" : "break" })) }), L = j.trip.legs.map(l => dec6(l.shape)); if (L.length === stops.length - 1 && L.every(l => l.length)) return L; } catch {}
-  return Promise.all(stops.slice(1).map((p, i) => trailRoutes([stops[i], p], 0, true).then(r => r[0].raw)));
+  return Promise.all(stops.slice(1).map((p, i) => netRoutes([stops[i], p], 0).then(r => r[0])));
 }
 // לכל נקודה בהקלטה: איפה היא על שביל. השירות מחזיר את ההתאמה גם כשהיא מורכבת מכמה חלקים נפרדים
 async function trace(s, radius, acc) {
@@ -74,8 +96,8 @@ async function along(src, far) {
 async function reach(a, b) { const D = hav(a, b); if (D < 5) return null; if (D > 70 && D < 30000) try { const r = await terrainRoutes({ start: a, goal: b }); if (r.routes[0]) return { snap: true, est: D, pts: r.routes[0].line }; } catch {} return { snap: true, est: D > 70 ? D : 0, pts: [a.slice(0, 2), b.slice(0, 2)] }; }
 export async function matchTrail(pts, marked = [], far = false) {
   const D = densify(pts, 40), ix = new Map(D.map((p, i) => [p, i])), s = simplify(D, 3), idx = s.map(p => ix.get(p)); let c = null, net = true;
-  if (navigator.onLine !== false) try { c = await trace(s, 80, 30); if (onPct(c) < .5) { const w = await trace(s, 100, 50).catch(() => null); if (w && onPct(w) > onPct(c)) c = w; } } catch { c = null; }
-  if (!c) { net = navigator.onLine !== false && await trailRoutes([pts[0], pts[pts.length - 1]], 0).then(() => true, () => false); c = s.map(() => null); } const loc = marked.length ? localMatch(s, marked, net ? 70 : 150) : []; c = c.map((q, i) => q || loc[i] || null);
+  try { c = await hedge(async () => { const c = await trace(s, 80, 30); if (onPct(c) < .5) { const w = await trace(s, 100, 50).catch(() => null); if (w && onPct(w) > onPct(c)) return w; } return c; }, async () => { const r = await phone({ mode: "match", pts: s.map(p => [p[0], p[1]]), R: 80 }); if (!r.cand.some(Boolean)) throw 0; return r.cand; }); } catch { c = null; }
+  if (!c) { net = await trailRoutes([pts[0], pts[pts.length - 1]], 0).then(() => true, () => false); c = s.map(() => null); } const loc = marked.length ? localMatch(s, marked, net ? 70 : 150) : []; c = c.map((q, i) => q || loc[i] || null);
   const r = { ...stitch(D, idx, c), net, est: 0 }; if (!r.parts.length) r.parts = [{ snap: false, pts: D }]; if (!net) return r;
   // מה שנשאר בחוץ: מחפשים לו דרך בשבילים בין שני הקטעים שכן הוצמדו
   const P = r.parts, ends = P.map((p, i) => { if (p.snap) return null; const a = P[i - 1], b = P[i + 1], l = [...(a ? [a.pts[a.pts.length - 1]] : []), ...p.pts, ...(b ? [b.pts[0]] : [])]; return l.length > 1 && lineLen(l) > 60 ? { l, a, b } : null; }), only = P.every(p => !p.snap);
@@ -93,7 +115,7 @@ function demTile(z, x, y) {
   const k = `${z}/${x}/${y}`;
   if (!dem.has(k)) {
     dem.set(k, (async () => {
-      const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`); if (!r.ok) throw 0;
+      const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`, { signal: AbortSignal.timeout?.(12000) }); if (!r.ok) throw 0;
       const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: "none" }).catch(() => null); if (!bmp) throw 0;
       const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
       const d = g.getImageData(0, 0, 256, 256).data, o = new Float32Array(65536); for (let i = 0; i < 65536; i++) o[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
@@ -119,13 +141,6 @@ export async function withElevation(line, a, b) {
 }
 
 // ---------- ניתוח שטח ----------
-let worker = null, seq = 0; const wait = new Map();
-function call(msg, onStep, transfer) {
-  if (!worker) { worker = new Worker(new URL("./terrain-worker.js", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data: d }) => { const w = wait.get(d.id); if (!w) return; if (d.step) return w.onStep?.(d.step); wait.delete(d.id); d.error ? w.no(new Error(d.error)) : w.ok(d); };
-    worker.onerror = e => { for (const w of wait.values()) w.no(new Error(e.message || "worker")); wait.clear(); worker.terminate(); worker = null; }; }
-  const id = ++seq; return new Promise((ok, no) => { wait.set(id, { ok, no, onStep }); worker.postMessage({ ...msg, id }, transfer); });
-}
 export const MAX_TERRAIN = 120000; const DETAIL = 12000;
 async function mosaic(pts, pad, z = 13, lim = 1.4e6, zMin = 11) {
   const [w, s, e, n] = bbox(pts, pad);

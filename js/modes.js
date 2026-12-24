@@ -584,15 +584,22 @@ export function openProject(p, hist) { S.made.clear(); S.h = new M.History(p, hi
 // ================= להגיע לנקודה: מתחילים איפה שרוצים, ומקבלים את אותן חלופות של חיבור =================
 let GO = null;
 export const locate = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok([p.coords.longitude, p.coords.latitude]), e => no(new Error(e.code === 1 ? "אין הרשאה למיקום. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה" : "המיקום לא נמצא. נסו שוב תחת שמיים פתוחים")), { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 }) : no(new Error("אין במכשיר הזה שירות מיקום")));
+function center(p, z) {
+  const m = $("panel").getBoundingClientRect(), box = S.map.getContainer().getBoundingClientRect(), wide = m.width < box.width * .7, q = $("tracks").getBoundingClientRect(), top = (q.height ? q.bottom : 70) - box.top, low = wide && m.top - box.top < top + 40 ? box.height : m.top - box.top; if (low - top < 40) return;
+  const c = S.map.getZoom(); S.map.easeTo({ center: p, zoom: z || (c < 12 ? 13.5 : c), offset: [0, (top + low) / 2 + 20 - box.height / 2], duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450 });
+}
 modes.dest = {
-  enter(d) { GO = { ...d, pick: false }; const my = GO; describe(GO.p).then(x => { if (GO !== my) return; GO.d = x; if (!GO.name) GO.name = x.title; render(); }, () => {}); const t = T(), f = t && !t.hidden && M.flat(t); if (f) { GO.q = G.nearestOn(GO.p, f.pts, f.cum); GO.end = G.hav(f.pts[f.pts.length - 1], GO.p); if (GO.q.dist < 60000) fit([[GO.p, G.pointAt(f.pts, f.cum, GO.q.d)]], 14.5); else fit([[GO.p]], 13.5); } else fit([[GO.p]], 13.5); },
-  leave() { GO = null; hideToast(); },
+  enter(d) { GO = { ...d, pick: false }; const my = GO; describe(GO.p).then(x => { if (GO !== my) return; GO.d = x; if (!GO.name) GO.name = x.title; render(); }, () => {}); const t = T(), f = t && !t.hidden && M.flat(t); if (f) { GO.q = G.nearestOn(GO.p, f.pts, f.cum); GO.end = G.hav(f.pts[f.pts.length - 1], GO.p); }
+    // הסיכה תמיד באמצע החלק הפנוי של המפה, גם כשהחלונית משנה גובה. אם הזיזו את המפה ביד, לא מזיזים אותה בחזרה
+    let tm = 0; GO.stop = () => { my.moved = true; }; S.map.on("dragstart", GO.stop); GO.ro = new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(() => { if (GO === my && !my.moved) center(my.p, my.z); }, my.seen ? 160 : 30); my.seen = true; }); GO.ro.observe($("panel"));
+    if (d.held) addEventListener("touchend", GO.up = () => setTimeout(() => { if (GO === my && !my.moved) center(my.p, my.z); }, 40), { once: true }); },   // האצבע עוד על המפה, וההרמה שלה עוצרת תנועה
+  leave() { GO.ro.disconnect(); S.map.off("dragstart", GO.stop); if (GO.up) removeEventListener("touchend", GO.up); GO = null; hideToast(); },
   html() {
     const t = T(), has = GO.q, r = (a, i, l, s) => `<li><button data-act="${a}"><span class="li">${ic(i)}<b>${l}</b></span><small>${s}</small></button></li>`, ll = `${GO.p[1].toFixed(5)}, ${GO.p[0].toFixed(5)}`;
     return { head: head(esc(GO.name || "נקודת ציון"), GO.name === ll ? "" : GO.d && GO.d.full !== GO.name ? esc(GO.d.full) : n(ll)), body: GO.pick ? `<div class="tip">הקישו על המפה במקום שממנו יוצאים.</div><div class="btns"><button class="btn" data-act="nopick">חזרה</button></div>` : `<div class="tools four">${[["wa", "wa", "וואטסאפ"], ["shr", "share", "שיתוף"], ["cp", "copy", "העתקה"], ...(GO.saved ? [] : [["save", "lock", "לסמן במפה"]])].map(([a, i, l]) => `<button class="t" data-act="${a}">${ic(i)}<span>${l}</span></button>`).join("")}</div><h4 style="margin-top:8px">להגיע לכאן. מאיפה יוצאים?</h4><ul class="list">${r("me", "me", "מהמיקום שלי", GO.busy ? spin : "")}${r("map", "pin", "ממקום שאבחר במפה", "")}${has ? r("tail", "exit", `מהסוף של ${esc(t.name)}`, `${km(GO.end)} בקו אווירי`) + (GO.end - GO.q.dist > 100 ? r("near", "split", "מהמקום הכי קרוב במסלול", `ק״מ ${n((GO.q.d / 1000).toFixed(1))} · ${km(GO.q.dist)}`) : "") : ""}</ul>` };
   },
   draw() { overlay.forEach(m => m.remove()); overlay.length = 0; if (!GO.saved) { const el = document.createElement("div"); el.className = "destm"; el.innerHTML = ic("pin"); mark(GO.p, el, { anchor: "bottom" }); } },
-  tap(ll) { if (GO.pick) way([ll.lng, ll.lat]); },
+  tap(ll, _, held) { const p = [+ll.lng.toFixed(6), +ll.lat.toFixed(6)]; if (GO.pick) way(p); else setMode("dest", { p, held }); },      // נעיצה במקום אחר מחליפה את הסיכה
   acts: {
     async me() { const z = GO; z.busy = true; render(); try { const p = await locate(); if (GO === z) way(p); } catch (e) { if (GO === z) { z.busy = false; render(); toast(e.message, { err: true }); } } },
     map() { GO.pick = true; render(); }, nopick() { GO.pick = false; render(); }, tail() { const p = M.flat(T()).pts; way(p[p.length - 1], true); }, near() { const f = M.flat(T()); way(G.pointAt(f.pts, f.cum, GO.q.d)); },

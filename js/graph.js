@@ -1,0 +1,70 @@
+// ניתוב והצמדה בתוך הטלפון: רשת שבילים ודרכים שנבנית מהמפות השמורות, בלי שום פנייה לרשת
+import { hav, bbox, cumLen, nearestOn, projSeg, lineLen } from "./geo.js";
+const KY = 6371008.8 * Math.PI / 180, COST = { path: 1, track: 1, service: 1.1, minor: 1.1, tertiary: 1.35, secondary: 1.9, primary: 2.8, trunk: 3.2 };
+// מאפייני קו במפה ← מחיר הליכה למטר, או null אם לא הולכים שם
+export function walkCost(p) { const w = COST[p.class]; if (!w || p.foot === "no" || p.access === "no" && !/yes|designated|permissive/.test(p.foot || "") || p.subclass === "platform" || p.subclass === "corridor") return null; return /yes|designated/.test(p.foot || "") ? Math.min(w, 1.2) : w; }
+// lines: [{ l, w, br (גשר או מנהרה), tol (כמה רחוק קצה הקו מתחבר) }]
+export function buildNet(lines) {
+  const L = lines.filter(x => x.l.length > 1); if (!L.length) return null; const [lo0, la0, , la1] = bbox(L.flatMap(x => [x.l[0], x.l[x.l.length - 1]])), KX = KY * Math.cos((la0 + la1) / 2 * Math.PI / 180);
+  const xy = p => [(p[0] - lo0) * KX, (p[1] - la0) * KY], ll = (x, y) => [x / KX + lo0, y / KY + la0], C = 60, grid = new Map(), key = (i, j) => i * 1e6 + j;
+  const cells = (a, b, m, f) => { for (let i = Math.floor((Math.min(a[0], b[0]) - m) / C); i <= Math.floor((Math.max(a[0], b[0]) + m) / C); i++) for (let j = Math.floor((Math.min(a[1], b[1]) - m) / C); j <= Math.floor((Math.max(a[1], b[1]) + m) / C); j++) f(key(i, j)); };
+  const segs = []; for (let k = 0; k < L.length; k++) { const x = L[k]; x.q = x.l.map(xy); x.cut = []; for (let i = 1; i < x.q.length; i++) { const a = x.q[i - 1], b = x.q[i], s = { k, i: i - 1, a, b, n: segs.length }; if (a[0] === b[0] && a[1] === b[1]) continue; segs.push(s); cells(a, b, 0, c => { const g = grid.get(c); g ? g.push(s) : grid.set(c, [s]); }); } }
+  // צמתים: נקודות במרחק עד מטר וחצי הן אותו צומת
+  const N = [], ng = new Map(), adj = []; const node = (x, y) => { const i = Math.round(x / 1.5), j = Math.round(y / 1.5); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const v = ng.get(key(i + a, j + b)); if (v != null && Math.hypot(N[v][0] - x, N[v][1] - y) < 1.5) return v; } const v = N.push([x, y]) - 1; adj.push([]); ng.set(key(i, j), v); return v; };
+  const cut = (k, i, t, v) => L[k].cut.push([i + t, v]);
+  // קצה של קו נוגע בקו אחר
+  const reach = new Map(); for (let k = 0; k < L.length; k++) { const x = L[k]; for (const e of [0, x.q.length - 1]) { const p = x.q[e], v = node(...p), seen = new Set(); cut(k, e, 0, v); const m = x.tol || 2.5; cells(p, p, m, c => { for (const s of grid.get(c) || []) { if (seen.has(s.n) || s.k === k && (e ? s.i >= e - 1 : s.i === 0)) continue; seen.add(s.n);
+    const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], t = Math.min(1, Math.max(0, ((p[0] - s.a[0]) * dx + (p[1] - s.a[1]) * dy) / (dx * dx + dy * dy))), hx = s.a[0] + t * dx, hy = s.a[1] + t * dy, d = Math.hypot(hx - p[0], hy - p[1]), o = L[s.k], tm = Math.max(m, o.tol && (s.i + t < .01 || s.i + t > o.q.length - 1.01) ? o.tol : 0); if (d > tm) continue;
+    if (!!o.br !== !!x.br && !(s.i + t < .02 || s.i + t > o.q.length - 1.02)) continue; const u = node(hx, hy); cut(s.k, s.i, t, u); if (u !== v) reach.set(Math.min(u, v) + ":" + Math.max(u, v), [u, v, d]); } }); } }
+  // קווים שחוצים זה את זה באותו מפלס
+  for (const g of grid.values()) for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { const s = g[i], r = g[j]; if (s.k === r.k || !!L[s.k].br !== !!L[r.k].br || L[s.k].br) continue;
+    const ax = s.b[0] - s.a[0], ay = s.b[1] - s.a[1], bx = r.b[0] - r.a[0], by = r.b[1] - r.a[1], q = ax * by - ay * bx; if (Math.abs(q) < 1e-6) continue; const cx = r.a[0] - s.a[0], cy = r.a[1] - s.a[1], t = (cx * by - cy * bx) / q, u = (cx * ay - cy * ax) / q; if (t < 0 || t > 1 || u < 0 || u > 1) continue; const v = node(s.a[0] + t * ax, s.a[1] + t * ay); cut(s.k, s.i, t, v); cut(r.k, r.i, u, v); }
+  const E = [], add = (a, b, l, w) => { const len = lineLen(l); if (a === b && len < 3) return; const e = E.push({ a, b, l, c: cumLen(l), len, w }) - 1; adj[a].push(e); if (a !== b) adj[b].push(e); };
+  for (const x of L) { x.cut.sort((a, b) => a[0] - b[0]); for (let i = 1; i < x.cut.length; i++) { const [t0, a] = x.cut[i - 1], [t1, b] = x.cut[i]; if (a === b && t1 - t0 < 1) continue; const l = [ll(...N[a])]; for (let k = Math.floor(t0) + 1; k < t1; k++) l.push([x.l[k][0], x.l[k][1]]); l.push(ll(...N[b])); add(a, b, l, x.w); } }
+  for (const [a, b] of reach.values()) add(a, b, [ll(...N[a]), ll(...N[b])], 1);
+  // איים: כל צומת יודע לאיזו רשת הוא שייך
+  const comp = new Int32Array(N.length).fill(-1), size = []; for (let i = 0; i < N.length; i++) { if (comp[i] >= 0) continue; const c = size.push(0) - 1, st = [i]; comp[i] = c; while (st.length) { const v = st.pop(); for (const e of adj[v]) { const o = E[e].a === v ? E[e].b : E[e].a; size[c] += E[e].len / 2; if (comp[o] < 0) { comp[o] = c; st.push(o); } } } }
+  const eg = new Map(); E.forEach((e, n) => { const done = new Set(); for (let i = 1; i < e.l.length; i++) cells(xy(e.l[i - 1]), xy(e.l[i]), 0, c => { if (!done.has(c)) { done.add(c); const g = eg.get(c); g ? g.push(n) : eg.set(c, [n]); } }); });
+  const near = (p, R) => { const q = xy(p), s = new Set(), o = []; cells(q, q, R, c => { for (const e of eg.get(c) || []) s.add(e); }); for (const n of s) { const e = E[n], r = nearestOn(p, e.l, e.c); if (r.dist <= R) o.push({ e: n, d: r.d, dist: r.dist }); } return o.sort((a, b) => a.dist - b.dist); };
+  return { N, E, adj, comp, size, near, ll };
+}
+class Heap { constructor() { this.a = []; } get n() { return this.a.length; } push(k, v) { const a = this.a; let i = a.push([k, v]) - 1; while (i) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } } pop() { const a = this.a, r = a[0], x = a.pop(); if (a.length) { a[0] = x; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= a.length) break; if (c + 1 < a.length && a[c + 1][0] < a[c][0]) c++; if (a[i][0] <= a[c][0]) break; [a[c], a[i]] = [a[i], a[c]]; i = c; } } return r; } }
+const part = (e, x, y) => { const r = y < x, [a, b] = r ? [y, x] : [x, y], at = d => { const i = Math.min(e.l.length - 2, Math.max(0, e.c.findIndex((v, k) => k && v >= d) - 1)), s = e.c[i + 1] - e.c[i], t = s > 0 ? (d - e.c[i]) / s : 0; return [e.l[i][0] + (e.l[i + 1][0] - e.l[i][0]) * t, e.l[i][1] + (e.l[i + 1][1] - e.l[i][1]) * t]; }, o = [at(a)]; for (let i = 0; i < e.l.length; i++) if (e.c[i] > a + .01 && e.c[i] < b - .01) o.push(e.l[i]); o.push(at(b)); return r ? o.reverse() : o; };
+const glue = L => { const o = []; for (const l of L) for (const p of l) if (!o.length || hav(o[o.length - 1], p) > .05) o.push([+p[0].toFixed(6), +p[1].toFixed(6)]); return o; };
+// הדרך הזולה בין שני מקומות על הרשת. dir: אם נקבע, חייבים להמשיך באותו כיוון ולא להסתובב במקום
+function path(g, s, t, pen, dir) {
+  const { E, adj } = g, es = E[s.e], et = E[t.e], W = n => E[n].w * (pen?.get(n) || 1), goal = g.ll(...g.N[et.a]), h = v => Math.max(0, hav(g.ll(...g.N[v]), goal) - et.len - 1), D = new Map(), from = new Map(), H = new Heap(); let best = Infinity, end = null;
+  if (s.e === t.e && !(dir && Math.sign(t.d - s.d) === -dir)) { best = Math.abs(t.d - s.d) * W(s.e); end = -1; }
+  const put = (v, d, e) => { if (d < (D.get(v) ?? Infinity)) { D.set(v, d); from.set(v, e); H.push(d + h(v), v); } }; if (dir !== 1) put(es.a, s.d * W(s.e), -1); if (dir !== -1) put(es.b, (es.len - s.d) * W(s.e), -1); const start = new Map([[es.a, dir !== 1], [es.b, dir !== -1]]);
+  const done = new Set(); while (H.n) { const [f, v] = H.pop(); if (f >= best) break; if (done.has(v)) continue; done.add(v); const d = D.get(v); for (const [n, r] of [[et.a, t.d], [et.b, et.len - t.d]]) if (n === v && d + r * W(t.e) < best) { best = d + r * W(t.e); end = v; } for (const e of adj[v]) { const x = E[e], o = x.a === v ? x.b : x.a; if (!done.has(o)) put(o, d + x.len * W(e), e); } }
+  if (end == null) return null; if (end === -1) return { l: part(es, s.d, t.d), used: [s.e], dir: Math.sign(t.d - s.d) || 0 };
+  const out = [], used = []; let v = end; while (from.get(v) !== -1) { const e = from.get(v), x = E[e]; out.push(x.b === v ? x.l : x.l.slice().reverse()); used.push(e); v = x.b === v ? x.a : x.b; } out.reverse();
+  const back = es.a === v && start.get(es.a) && !(es.a === es.b && s.d > es.len / 2); return { l: [...part(es, s.d, back ? 0 : es.len), ...out.flat(), ...part(et, et.a === end && !(et.a === et.b && t.d > et.len / 2) ? 0 : et.len, t.d)], used: [s.e, ...used, t.e], dir: et.a === end ? 1 : -1 };
+}
+// לכל העצירות מוצאים מקום על אותה רשת. אי קטן ליד הנקודה לא תופס אותה אם אי אפשר להגיע ממנו ליעד
+function snaps(g, stops, R = 3000) {
+  const per = stops.map(p => { for (const r of [120, 600, R]) { const m = new Map(); for (const q of g.near(p, r)) { const c = g.comp[g.E[q.e].a]; if (!m.has(c)) m.set(c, q); } if ([...m.keys()].some(c => g.size[c] > 1500) || r === R) return m; } }); let best = null;
+  const wide = c => stops.map((p, i) => per[i].get(c) || g.near(p, R).find(q => g.comp[g.E[q.e].a] === c)); for (const c of new Set(per.flatMap(m => [...m.keys()]))) { const s = wide(c); if (s.some(x => !x)) continue; const d = s.reduce((q, x) => q + x.dist, 0) + (g.size[c] < 300 ? 60 : 0); if (!best || d < best.d) best = { d, s }; } return best?.s || null;
+}
+export function routeLegs(g, stops, through = false) { const s = g && snaps(g, stops); if (!s) return null; const o = []; let dir = 0; for (let i = 1; i < s.length; i++) { const r = through && dir && path(g, s[i - 1], s[i], null, dir) || path(g, s[i - 1], s[i]); if (!r) return null; dir = r.dir; const l = glue([r.l]); o.push(l.length > 1 ? l : [l[0], l[0]]); } return o; }
+// דרך אחת בין כל העצירות, ועוד עד שתיים אחרות באמת
+export function routes(g, stops, alt = 0) {
+  const s = g && snaps(g, stops); if (!s) return null; const pen = new Map(), out = []; for (let k = 0; k <= (stops.length === 2 ? alt : 0); k++) { const R = []; for (let i = 1; i < s.length; i++) { const r = path(g, s[i - 1], s[i], pen); if (!r) return out.length ? out.map(o => o.l) : null; R.push(r); } const l = glue(R.map(r => r.l)), used = new Set(R.flatMap(r => r.used)), len = lineLen(l); if (l.length < 2) return out.length ? out.map(o => o.l) : null;
+    const shared = o => [...used].reduce((q, e) => q + (o.used.has(e) ? g.E[e].len : 0), 0) / Math.max(1, len); if (!out.length || len < out[0].len * 1.7 + 200 && out.every(o => shared(o) < .75)) out.push({ l, used, len }); for (const e of used) pen.set(e, (pen.get(e) || 1) * 1.7); } return out.map(o => o.l);
+}
+// הצמדת קו שלם: לכל נקודה כמה מקומות אפשריים, ובוחרים את הרצף שהכי דומה להליכה רצופה. מחזיר באותו מבנה כמו שירות הרשת
+export function match(g, s, R = 80) {
+  const out = s.map(() => null); if (!g) return out; const bound = (from, lim) => { const e = g.E[from.e], D = new Map([[e.a, [from.d, null, 0]]]), H = new Heap(); if (!(e.a === e.b && e.len - from.d > from.d)) H.push(from.d, e.a); if (e.b !== e.a || e.len - from.d < from.d) { D.set(e.b, [e.len - from.d, null, 1]); H.push(e.len - from.d, e.b); } const ok = new Set(); while (H.n) { const [d, v] = H.pop(); if (d > lim) break; if (ok.has(v)) continue; ok.add(v); for (const k of g.adj[v]) { const x = g.E[k], o = x.a === v ? x.b : x.a, c = d + x.len; if (c < (D.get(o)?.[0] ?? Infinity) && !ok.has(o)) { D.set(o, [c, k]); H.push(c, o); } } } return D; };
+  const cols = []; let prev = null; const best = c => c.reduce((b, x) => x.c < b.c ? x : b), runs = []; const close = () => { if (cols.length) { const r = []; let x = best(cols[cols.length - 1]); while (x) { r.push(x); x = x.from; } runs.push(r.reverse()); cols.length = 0; } prev = null; };
+  s.forEach((p, i) => {
+    const near = g.near(p, R).slice(0, 7); if (!near.length) return close(); let st = near.map(q => ({ i, q, c: (q.dist / 18) ** 2 / 2 + (g.E[q.e].w - 1) * .4, from: null, D: null }));
+    if (prev) { const step = hav(s[i - 1], p), lim = step * 2.2 + 220; for (const w of prev) w.D = bound(w.q, lim); const live = []; for (const x of st) { const e = g.E[x.q.e]; let b = null; for (const w of prev) { let d = Infinity, v = null; if (w.q.e === x.q.e) d = Math.abs(w.q.d - x.q.d); for (const [n, r] of [[e.a, x.q.d], [e.b, e.len - x.q.d]]) { const z = w.D.get(n); if (z && z[0] + r < d) { d = z[0] + r; v = n; } } if (d > lim) continue; const c = w.c + Math.abs(d - step) / 14; if (!b || c < b.c) b = { c, w, v }; } if (b) { x.c += b.c; x.from = b.w; x.v = b.v; live.push(x); } } if (live.length) st = live; else close(); }
+    cols.push(prev = st);
+  }); close();
+  for (const r of runs) {
+    if (r.length < 2) continue; let l = [], at = []; r.forEach((x, k) => { const e = g.E[x.q.e]; if (!k) l.push(part(e, x.q.d, x.q.d)[0]); else { const w = x.from, D = w.D; if (x.v == null) l.push(...part(e, w.q.d, x.q.d).slice(1)); else { const mid = []; let v = x.v, z = D.get(v); while (z && z[1] != null) { const y = g.E[z[1]]; mid.push(y.b === v ? y.l : y.l.slice().reverse()); v = y.b === v ? y.a : y.b; z = D.get(v); } const we = g.E[w.q.e]; l.push(...part(we, w.q.d, z?.[2] ? we.len : 0).slice(1), ...mid.reverse().flat(), ...part(e, x.v === e.a && !(e.a === e.b && e.len - x.q.d < x.q.d) ? 0 : e.len, x.q.d)); } } });
+    l = glue([l]); for (let z = 0; z < 4; z++) { const o = [l[0]]; let hit = false; for (let i = 1; i < l.length; i++) { const a = o[o.length - 1], b = l[i], c = l[i + 1]; if (c && hav(b, c) < 35 | hav(a, b) < 35 && c && (projSeg(c, a, b).dist < .6 || projSeg(a, b, c).dist < .6) && hav(a, c) < Math.max(hav(a, b), hav(b, c))) { hit = true; continue; } o.push(b); } l = o; if (!hit) break; } if (l.length < 2) continue;
+    const Q = { l, c: cumLen(l), fwd: true }; let pos = 0; r.forEach((x, k) => { const step = k ? hav(s[x.i - 1], s[x.i]) : 0, q = nearestOn(s[x.i], l, Q.c, pos, pos + step * 2.2 + 260), i = Math.min(l.length - 2, q.i); pos = q.d; const a = l[i], b = l[i + 1], t = Q.c[i + 1] > Q.c[i] ? Math.min(1, Math.max(0, (pos - Q.c[i]) / (Q.c[i + 1] - Q.c[i]))) : 0; out[x.i] = { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], L: Q, pos, brk: false }; });
+  }
+  return out;
+}

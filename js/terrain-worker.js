@@ -7,8 +7,8 @@ const json = n => files[n] ||= fetch(new URL(`../data/${n}.json`, import.meta.ur
 async function tile(z, x, y) {
   const k = `${z}/${x}/${y}`;
   if (!tiles.has(k)) tiles.set(k, (async () => {
-    tileUrl ||= fetch("https://tiles.openfreemap.org/planet").then(r => r.json()).then(j => j.tiles[0]).catch(e => { tileUrl = null; throw e; });
-    const r = await fetch((await tileUrl).replace("{z}", z).replace("{x}", x).replace("{y}", y)); if (r.status === 404 || r.status === 204) return {}; if (!r.ok) throw 0;
+    tileUrl ||= fetch("https://tiles.openfreemap.org/planet").then(r => r.json()).then(j => j.tiles[0]).catch(() => { setTimeout(() => tileUrl = null, 5000); return "https://tiles.openfreemap.org/planet/x/{z}/{x}/{y}.pbf"; });
+    const r = await fetch((await tileUrl).replace("{z}", z).replace("{x}", x).replace("{y}", y), { signal: AbortSignal.timeout?.(12000) }); if (r.status === 404 || r.status === 204) return {}; if (!r.ok) throw 0;
     return decodeTile(await r.arrayBuffer(), z, x, y, ["transportation", "waterway", "water", "building"]);
   })().catch(() => { tiles.delete(k); return null; }));
   if (tiles.size > 260) tiles.delete(tiles.keys().next().value);
