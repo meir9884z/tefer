@@ -131,6 +131,11 @@ const ROADS_LOOK = [...ROAD_COLORS,
 const ALWAYS_HIDE = ["waterway_line_label"];   // stream names come from our own streams layer
 const OUT_HIDE = ["road_path_pedestrian", "road_service_track", "road_service_track_casing", "tunnel_path_pedestrian", "bridge_path_pedestrian", "bridge_path_pedestrian_casing", "highway-name-path"];
 
+// צבעי סימון השבילים. rg: כשאדום וירוק נראים דומים, by: כשכחול וירוק או צהוב נראים דומים. הערכים נבחרו לפי הדמיה של עיוורון צבעים מלא
+const TC = { "אדום": ["#e0201b", "#e8651c", "#c8102e"], "כחול": ["#1d3fd6", "#1450c8", "#1a2fc4"], "ירוק": ["#1f9a2e", "#055749", "#0aa04a"], "שחור": ["#2a1f33", "#111111", "#111111"], "סגול": ["#8e2fc4", "#8e2fc4", "#8e2fc4"], "כתום": ["#f07a12", "#f5a11a", "#f07a12"], "צהוב": ["#e8b80c", "#f2d21a", "#e8b80c"], "חום": ["#8a4a16", "#6b3a12", "#8a4a16"] };
+export const cv = () => { const v = localStorage.getItem("tf_cv"); return v === "rg" || v === "by" ? v : ""; }, cvNames = () => { const v = localStorage.getItem("tf_names"); return v ? v === "1" : !!cv(); };
+const ci = () => ({ rg: 1, by: 2 })[cv()] || 0; export const trailHex = n => TC[n][ci()], trailCol = () => ["match", ["get", "cn"], ...Object.keys(TC).flatMap(k => [k, trailHex(k)]), ["get", "col"]];
+const SWAP = { "#15803d": "#055749", "#b91c1c": "#d9480f", "#dc2626": "#d9480f" }; export const cvc = c => cv() === "rg" && SWAP[c] || c;
 export const layerState = { base: "outdoor", trails: true, paths: true, zones: true, streams: true, pois: true, grid: true, contours: true, hillshade: true, relief: false, ...JSON.parse(localStorage.getItem("tf_layers") || "{}") };
 const setVis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
 function applyLook(name) {
@@ -151,7 +156,7 @@ export function applyLayers() {
   setVis("contours", vec && !topo && L.contours); setVis("contour-labels", vec && !topo && L.contours); setVis("c25", topo && L.contours); setVis("c25-labels", topo && L.contours);
   for (const id of ["streams-line", "streams-label"]) setVis(id, L.streams);
   for (const id of ["paths-track", "paths-foot"]) setVis(id, vec && L.paths && !heat);
-  for (const id of ["trails-casing", "trails-line", "trails-int", "trails-label"]) setVis(id, L.trails && !heat);
+  for (const id of ["trails-casing", "trails-line", "trails-int", "trails-label"]) setVis(id, L.trails && !heat); setVis("trails-names", L.trails && !heat && cvNames());
   for (const id of ["zones-fill", "zones-line", "zones-label"]) setVis(id, L.zones); for (const id of ["zones-band", "zones-band2", "zones-edge"]) setVis(id, L.zones && topo);
   setVis("pois", L.pois); for (const id of ["grid-lines", "grid-labels"]) setVis(id, L.grid); if (map.getLayer("grid-lines") && L.base === "sat") map.setPaintProperty("grid-lines", "line-color", "#ffffff"); else if (map.getLayer("grid-lines")) map.setPaintProperty("grid-lines", "line-color", "#1f2937");
   localStorage.setItem("tf_layers", JSON.stringify(L));
@@ -282,17 +287,19 @@ export function createMap(center, zoom, onReady) {
   // marked hiking trails (OSM route relations, coloured by their trail marking)
   map.addSource("trails", { type: "geojson", data: emptyFC(), promoteId: "id", attribution: "שבילים: OpenStreetMap" });
   const tw = (a, b) => ["interpolate", ["linear"], ["zoom"], 9, a, 15, b];
-  const TRAIL_COL = ["match", ["get", "cn"], "אדום", "#e0201b", "כחול", "#1d3fd6", "ירוק", "#1f9a2e", "שחור", "#2a1f33", "סגול", "#8e2fc4", "כתום", "#f07a12", "צהוב", "#e8b80c", "חום", "#8a4a16", ["get", "col"]];
   // a marked trail is a thin coloured line with a thin white edge (like the paint mark on a rock); it stays under the roads
   map.addLayer({ id: "trails-casing", type: "line", source: "trails", minzoom: 9, layout: { "line-cap": "round", "line-join": "round" },
     paint: { "line-color": "#fff", "line-opacity": 0.85, "line-width": tw(1.8, 4.4) } }, firstRoad);
   map.addLayer({ id: "trails-line", type: "line", source: "trails", minzoom: 9, layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": TRAIL_COL, "line-width": tw(1.3, 3), "line-opacity": ["case", ["boolean", ["feature-state", "sel"], false], 1, 0.95] } }, firstRoad);
+    paint: { "line-color": trailCol(), "line-width": tw(1.3, 3), "line-opacity": ["case", ["boolean", ["feature-state", "sel"], false], 1, 0.95] } }, firstRoad);
   map.addLayer({ id: "trails-int", type: "line", source: "trails", minzoom: 9, filter: ["==", ["get", "int"], 1],
     paint: { "line-color": "#f97316", "line-width": tw(1, 2.4), "line-dasharray": [2, 2] } }, firstRoad);
   map.addLayer({ id: "trails-label", type: "symbol", source: "trails", minzoom: 12.5,
     layout: { "symbol-placement": "line", "text-field": ["coalesce", ["get", "name"], ["get", "ref"]], "text-font": ["Noto Sans Regular"], "text-size": 11, "symbol-spacing": 450, "text-max-angle": 30 },
-    paint: { "text-color": TRAIL_COL, "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 } });
+    paint: { "text-color": trailCol(), "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 } });
+  // שם הצבע כתוב על השביל: מי שלא מבדיל בין אדום לירוק יודע איזה סימון לחפש בשטח
+  map.addLayer({ id: "trails-names", type: "symbol", source: "trails", minzoom: 11.5, layout: { visibility: "none", "symbol-placement": "line", "text-field": ["coalesce", ["get", "cn"], ""], "text-font": ["Noto Sans Bold"], "text-size": 12.5, "symbol-spacing": 120, "text-max-angle": 40, "text-padding": 4 },
+    paint: { "text-color": "#111827", "text-halo-color": "#fff", "text-halo-width": 2.4 } });
 
 
   { const R = 2, T = 22, cv2 = document.createElement("canvas"); cv2.width = cv2.height = T * R;

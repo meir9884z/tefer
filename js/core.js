@@ -1,6 +1,6 @@
 // ליבת הממשק: מצב, ציור על המפה, ציר העריכה וכלי הבסיס
 import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
-import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData, POI } from "./mapbase.js";
+import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData, POI, cv, cvc, trailCol, applyLayers } from "./mapbase.js";
 import { lesson, learn, tick, hop, hopValue } from "./teach.js"; import { sheet } from "./sheet.js";
 export const $ = id => document.getElementById(id);
 export const S = { h: null, sel: null, head: 0, pick: null, cands: null, mode: "edit", board: null, kmh: +(localStorage.getItem("tf_kmh") || 3.95), eff: +(localStorage.getItem("tf_pace") || 1), get pace() { return this.kmh / 3.95 * this.eff; }, made: new Set(), splitAll: localStorage.getItem("tf_split") === "1", map: null, ready: false, showOrig: false, hideEdit: false };
@@ -17,7 +17,7 @@ export const mt = v => n(Math.round(v)) + " מ׳";
 export const fc = f => ({ type: "FeatureCollection", features: f });
 export const ls = (coords, props = {}) => ({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: coords.map(p => [p[0], p[1]]) } });
 export const ptf = (p, props = {}) => ({ type: "Feature", properties: props, geometry: { type: "Point", coordinates: [p[0], p[1]] } });
-export const setSrc = (id, data) => S.map?.getSource(id)?.setData(data);
+export const setSrc = (id, data) => S.map?.getSource(id)?.setData(cv() && (id === "spots" || id === "alts") ? fc(data.features.map(f => ({ ...f, properties: { ...f.properties, c: cvc(f.properties.c) } }))) : data);
 const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- גבהים: מה שהוקלט נשאר, מה שחסר מושלם ממודל הגובה לתצוגה ----------
@@ -133,12 +133,17 @@ export function renderMap() {
 }
 // התחלה: משולש "נגן" בירוק. סוף: ריבוע "עצור" באדום. כשהם נופלים על אותו מקום במסך (מסלול מעגלי) מופיע תג אחד עם שניהם
 function endIcons(map) {
-  const R = 3, mk = (id, w, h, draw) => { const c = document.createElement("canvas"); c.width = w * R; c.height = h * R; const g = c.getContext("2d"); g.scale(R, R); draw(g); map.addImage(id, g.getImageData(0, 0, c.width, c.height), { pixelRatio: R }); };
-  const disc = (g, x, y, c) => { g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = c; g.fill(); }, play = (g, x, y) => { g.fillStyle = "#fff"; g.beginPath(); g.moveTo(x - 2.6, y - 4.2); g.lineTo(x + 4.6, y); g.lineTo(x - 2.6, y + 4.2); g.closePath(); g.fill(); }, stop = (g, x, y) => { g.fillStyle = "#fff"; g.fillRect(x - 3.2, y - 3.2, 6.4, 6.4); };
+  const R = 3, mk = (id, w, h, draw) => { const c = document.createElement("canvas"); c.width = w * R; c.height = h * R; const g = c.getContext("2d"); g.scale(R, R); draw(g); const d = g.getImageData(0, 0, c.width, c.height); map.hasImage(id) ? map.updateImage(id, d) : map.addImage(id, d, { pixelRatio: R }); };
+  const disc = (g, x, y, c) => { g.beginPath(); g.arc(x, y, 9, 0, 7); g.fillStyle = cvc(c); g.fill(); }, play = (g, x, y) => { g.fillStyle = "#fff"; g.beginPath(); g.moveTo(x - 2.6, y - 4.2); g.lineTo(x + 4.6, y); g.lineTo(x - 2.6, y + 4.2); g.closePath(); g.fill(); }, stop = (g, x, y) => { g.fillStyle = "#fff"; g.fillRect(x - 3.2, y - 3.2, 6.4, 6.4); };
   const pill = (g, x, w) => { g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x, 1, w, 24, 12); g.fill(); };
   mk("tf-start", 26, 26, g => { pill(g, 1, 24); disc(g, 13, 13, "#15803d"); play(g, 13, 13); }); mk("tf-end", 26, 26, g => { pill(g, 1, 24); disc(g, 13, 13, "#b91c1c"); stop(g, 13, 13); });
   mk("tf-both", 46, 26, g => { pill(g, 1, 44); disc(g, 13, 13, "#15803d"); play(g, 13, 13); disc(g, 33, 13, "#b91c1c"); stop(g, 33, 13); });
 }
+export function applyCv(v, names) {
+  if (v !== undefined) { v ? localStorage.setItem("tf_cv", v) : localStorage.removeItem("tf_cv"); localStorage.removeItem("tf_names"); } if (names !== undefined) localStorage.setItem("tf_names", names ? "1" : "0");
+  document.documentElement.dataset.cv = cv(); const m = S.map; if (!m?.getLayer("trails-names")) return;
+  m.setPaintProperty("trails-line", "line-color", trailCol()); m.setPaintProperty("trails-label", "text-color", trailCol()); if (m.hasImage("tf-start")) endIcons(m); applyLayers();
+} applyCv();
 const endsF = () => { const t = T(); return t && !t.hidden && !S.hideEdit && !S.lift ? M.flat(t) : null; };
 const twin = f => { const a = f.pts[0], b = f.pts[f.pts.length - 1], p = S.map.project([a[0], a[1]]), q = S.map.project([b[0], b[1]]); return Math.hypot(p.x - q.x, p.y - q.y) < 19; };
 function drawEnds() { const f = endsF(), e = []; if (f) { const a = f.pts[0], b = f.pts[f.pts.length - 1]; S.twin = twin(f); if (S.twin) e.push(ptf(a, { i: "tf-both", z: 2 })); else e.push(ptf(b, { i: "tf-end", z: 1 }), ptf(a, { i: "tf-start", z: 2 })); } setSrc("ends", fc(e)); }
