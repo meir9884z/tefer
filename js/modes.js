@@ -521,7 +521,7 @@ const kmhT = () => `${n(S.kmh.toFixed(1))} <small>קמ״ש במישור</small>`
 const kmhS = () => { const t = T(), f = t && M.flat(t), s = f && stats(f); return s ? `המסלול הפתוח, ${km(s.dist)}${s.ele ? ` עם ${n("↑" + Math.round(s.up))} ${n("↓" + Math.round(s.down))}` : ""}: כ־${hm(s.h)} שעות${S.eff === 1 ? "" : S.eff < 1 ? " בקצב רגוע" : " בקצב מהיר"}.` : `10 ק״מ במישור: כ־${hm(10 / S.kmh)} שעות.`; };
 const prefs = () => `<h4 style="margin-top:12px">קצב ההליכה שלי</h4><div class="st"><b id="s-kv">${kmhT()}</b></div><input type="range" id="s-k" min="2" max="7" step="0.1" value="${S.kmh.toFixed(1)}" aria-label="קצב הליכה אישי בקמ״ש"><p class="note" style="margin-top:0"><span id="s-kt">${kmhS()}</span><br>זה הקצב בדרך ישרה. עליות וירידות מוסיפות זמן, וגם הזמן שנשאר עד הסוף מחושב כך.</p>
   <h4 style="margin-top:14px">גודל הכפתורים והכיתוב</h4><div class="seg">${SIZES.map(([k, l]) => `<button data-act="size" data-v="${k}" aria-pressed="${size() === k}">${l}</button>`).join("")}</div>
-  <div style="margin-top:8px">${sw("split", S.splitAll, "פיצול גם במסלול שאני יוצר עכשיו", "בלי זה, הפיצול מופיע בקובץ שפתחתם, ובמסלול שלכם אחרי שפותחים אותו מהפרויקטים או שומרים גרסה")}</div>`;
+  <div style="margin-top:8px">${sw("split", S.splitAll, "פיצול גם במסלול שאני יוצר עכשיו", "בלי זה, רק במסלולים מקובץ ובמסלולים ששמרתם")}</div>`;
 let R = null; const when = t => new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 modes.menu = {
   async enter(o) { R = { tab: o?.tab || "p" }; await save(true); R.p = await DB.listProjects().catch(() => []); R.v = await DB.listVersions(P().id).catch(() => []); if (S.mode === "menu") render(); },

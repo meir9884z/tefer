@@ -214,13 +214,13 @@ export function render(animate) {
     }
   } else { toolKey = ""; const sc = $("pb").querySelector(".body")?.scrollTop, cs = $("pb").querySelector(".cards")?.scrollLeft, h = m.html(); $("ph").innerHTML = h.head; $("pb").innerHTML = `<div class="body" ${S.same === S.mode ? 'style="animation:none"' : ""}>${h.body}</div>`; const B = $("pb").firstChild; if (S.same === S.mode) { B.scrollTop = sc || 0; const c = B.querySelector(".cards"); if (c && cs) c.scrollLeft = cs; }
     const c0 = B.querySelector(".cards"), on = c0?.querySelector('[aria-pressed="true"]'); if (on) { const r = on.getBoundingClientRect(), q = c0.getBoundingClientRect(), dx = r.left < q.left + 16 ? r.left - q.left - 16 : r.right > q.right - 16 ? r.right - q.right + 16 : 0; if (dx) c0.scrollBy({ left: dx, behavior: S.same === S.mode ? "smooth" : "auto" }); } m.bind?.(B); }
-  S.same = S.mode; S.onRender?.(); renderMap(); m?.draw?.(); S.sheet?.sync(); tick();
+  S.same = S.mode; cutEdge(); S.onRender?.(); renderMap(); m?.draw?.(); S.sheet?.sync(); tick();
 }
 function renderChips() {
   const p = P(); $("tracks").innerHTML = (p.tracks.length ? `<button class="chipt glass fresh" data-track="new" title="מנקה את המסך. מה שפתוח עכשיו נשמר בפרויקטים שלי">${ic("page")}מסלול חדש</button>` : "") + p.tracks.map(t => `<button class="chipt glass ${t.hidden ? "off" : ""}" style="--c:${t.color}" data-track="${t.id}" aria-pressed="${t.id === p.active}"><i></i><span>${esc(t.name)}</span>${t.id === p.active ? ic("more") : ""}</button>`).join("") + (p.tracks.length ? `<button class="chipt glass" data-track="+" aria-label="הוספת מסלול">${ic("plus")}הוספה</button>` : "");
   if (p.active !== S.chip) { const first = S.chip === undefined; S.chip = p.active; $("tracks").querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: first || reduce() ? "auto" : "smooth" }); }
 }
-new ResizeObserver(() => { const h = $("panel").offsetHeight; document.documentElement.style.setProperty("--panel-h", h + "px"); if ($("panel").classList.contains("moving")) return; document.body.classList.toggle("tall", h > innerHeight * .5); S.refit?.(); }).observe($("panel"));
+new ResizeObserver(() => { const h = $("panel").offsetHeight; document.documentElement.style.setProperty("--panel-h", `calc(${h}px + var(--edge) - .5rem)`); cutEdge(); if ($("panel").classList.contains("moving")) return; document.body.classList.toggle("tall", h > innerHeight * .5); S.refit?.(); }).observe($("panel"));
 S.sheet = sheet($("panel"), $("ph"), [$("tl-wrap"), $("pb")], $("tl"), () => { document.body.classList.toggle("tall", $("panel").offsetHeight > innerHeight * .5); tick(); });
 
 // ---------- מה מלמדים, לפי הסדר ----------
@@ -233,6 +233,8 @@ lesson({ k: "dn", text: "אפשר להוריד את החלונית ולראות 
 lesson({ k: "up", text: "מרימים את החלונית כדי להמשיך לערוך", when: () => phone() && !!T() && S.sheet.get() === "fold", run: () => hop($("panel"), "translate(0,-34px)") });
 lesson({ k: "more", text: "מרימים את הפס: גרף גדול וכל הכלים", when: () => editing() && !S.sel && S.sheet.get() === "open", run: () => hop($("grab"), "translate(0,-9px)") });
 lesson({ k: "tools", text: "מחליקים את הכלים הצידה, יש עוד", when: () => { const t = $("pb").querySelector(".tools"); return phone() && editing() && !!t && t.scrollWidth > t.clientWidth + 40; }, run: () => hop([...$("pb").querySelectorAll(".tools .t")], "translate(46px,0)") });
+function cutEdge() { const b = $("pb").querySelector(".body"); b?.classList.toggle("cut", b.scrollHeight - b.scrollTop - b.clientHeight > 8); };
+$("pb").addEventListener("scroll", cutEdge, { capture: true, passive: true });
 $("pb").addEventListener("scroll", e => { if (e.target.matches?.(".tools") && Math.abs(e.target.scrollLeft) > 24) learn("tools"); }, { capture: true, passive: true });
 
 // ---------- הקשה על המפה במצב עריכה ----------

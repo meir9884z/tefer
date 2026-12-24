@@ -1,6 +1,6 @@
 /* אותה משפחה של מכ״ם טיולים: זכוכית מעל המפה, דיו שחור לפעולות. כאן הצבע המוביל הוא רימון, והבחירה בזעפרן */
 :root { --ink: #111827; --muted: #6b7280; --faint: #9ca3af; --line: rgba(17,24,39,.08); --surface: rgba(255,255,255,.9); --accent: #b3195a; --accent-soft: #fbeaf1; --saf: #ffb800;
-  --shadow: 0 1px 2px rgba(17,24,39,.06), 0 6px 20px rgba(17,24,39,.10); --out: cubic-bezier(.2,.8,.2,1); --panel-h: 220px; --f: 1; }
+  --shadow: 0 1px 2px rgba(17,24,39,.06), 0 6px 20px rgba(17,24,39,.10); --out: cubic-bezier(.2,.8,.2,1); --panel-h: 220px; --edge: 14px; --f: 1; }
 * { box-sizing: border-box; touch-action: manipulation; }
 html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; font-family: "Heebo", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
@@ -52,7 +52,7 @@ svg.i { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; strok
 .credits { margin-top: 0.75rem; padding-top: 0.625rem; border-top: 1px solid var(--line); font-size: calc(11px * var(--f)); line-height: 1.6; color: var(--muted); } .credits a { color: inherit; }
 
 /* חלונית העריכה */
-.panel { position: absolute; z-index: 5; right: 0.5rem; left: 0.5rem; bottom: calc(0.5rem + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 860px; border-radius: 1.375rem; padding: 0.75rem 0.75rem 0.5rem; background: rgba(255,255,255,.88); box-shadow: 0 6px 24px rgba(17,24,39,.16); }
+.panel { position: absolute; z-index: 5; right: 0.5rem; left: 0.5rem; bottom: calc(var(--edge) + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 860px; border-radius: 1.375rem; padding: 0.75rem 0.75rem 0.5rem; background: rgba(255,255,255,.88); box-shadow: 0 6px 24px rgba(17,24,39,.16); }
 .panel header { display: flex; align-items: center; gap: 0.375rem; min-height: 2.625rem; padding: 0 0.25rem; }
 .st { flex: 1; min-width: 0; } .st b { font-size: calc(21px * var(--f)); font-weight: 700; letter-spacing: -.01em; line-height: 1.1; display: block; }
 .st b small { font-size: calc(13px * var(--f)); font-weight: 500; color: var(--muted); letter-spacing: 0; }
@@ -110,7 +110,7 @@ body.tall .hint { bottom: auto; top: calc(7rem + env(safe-area-inset-top)); }
 .fade .fh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; } .fade .fh b { font-size: calc(15px * var(--f)); font-weight: 700; } .fade .fh .rb { width: 2.25rem; height: 2.25rem; }
 .fade .fs { display: block; margin-top: 0.5625rem; } .fade .fs span { display: flex; align-items: center; gap: 0.4375rem; font-size: calc(13.5px * var(--f)); font-weight: 500; } .fade i { width: 0.5625rem; height: 0.5625rem; border-radius: 50%; flex: none; } .fade .fs b { margin-right: auto; font-weight: 600; } .fade input[type=range] { height: 32px; display: block; }
 .fade h3 { margin: 0.3125rem 0; font-size: calc(12px * var(--f)); font-weight: 500; color: var(--muted); } .under { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.375rem; } .under > div { background: #fff; border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.375rem 0.5625rem; } .under b { font-size: calc(16px * var(--f)); font-weight: 700; } .under span { display: flex; align-items: center; gap: 0.3125rem; font-size: calc(11.5px * var(--f)); color: var(--muted); white-space: nowrap; }
-@media (max-width: 899px) { .fade { right: 0.5rem; left: 0.5rem; bottom: calc(0.5rem + env(safe-area-inset-bottom)); width: auto; border-radius: 1.375rem; background: rgba(255,255,255,.97); } }
+@media (max-width: 899px) { .fade { right: 0.5rem; left: 0.5rem; bottom: calc(var(--edge) + env(safe-area-inset-bottom)); width: auto; border-radius: 1.375rem; background: rgba(255,255,255,.97); } }
 #fade-btn { display: grid; place-items: center; } #fade-btn svg.i { width: 1.3125rem; height: 1.3125rem; } #fade-btn[aria-expanded="true"] { background: var(--ink); color: #fff; }
 .split-bar { height: 0.4375rem; border-radius: 0.25rem; overflow: hidden; background: repeating-linear-gradient(90deg, #ea580c 0 7px, #fbd9c3 7px 12px); margin: 0.25rem 0 0.4375rem; } .split-bar i { display: block; height: 100%; background: #0b6bcb; }
 .keys { display: flex; flex-wrap: wrap; gap: 3px 0.875rem; font-size: calc(13px * var(--f)); } .keys span { display: inline-flex; align-items: center; gap: 0.375rem; } .keys > span > i { width: 1rem; height: 0.25rem; border-radius: 2px; } .keys i.dash { background: repeating-linear-gradient(90deg, #ea580c 0 5px, transparent 5px 8px); }
@@ -136,7 +136,7 @@ body.tall .hint { bottom: auto; top: calc(7rem + env(safe-area-inset-top)); }
 .sheet-tip { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); background: rgba(17,24,39,.9); color: #fff; font-size: calc(14px * var(--f)); font-weight: 500; padding: 0.5rem 0.9375rem; border-radius: 999px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .25s; } .sheet-tip.on { opacity: 1; }
 .finger { position: fixed; z-index: 41; width: 30px; height: 30px; border-radius: 50%; background: rgba(179,25,90,.35); border: 2.5px solid #fff; box-shadow: 0 2px 10px rgba(0,0,0,.35); pointer-events: none; }
 .chipt { scroll-margin-inline: 142px 24px; } .chipt.fresh { position: sticky; right: 0; z-index: 2; color: var(--accent); background: rgba(255,255,255,.97); }
-@media (min-width: 900px) { .panel { bottom: 1rem; padding: 1.25rem 1rem 0.625rem; } #tl { height: 6.5rem; } }
+@media (min-width: 900px) { .panel { bottom: var(--edge); padding: 1.25rem 1rem 0.625rem; } #tl { height: 6.5rem; } }
 @media (max-height: 520px) { .quick { display: none; } #tl { height: 3.5rem; } .t { height: 2.875rem; } .body { max-height: 40dvh; } }
 @media (hover: hover) and (pointer: fine) { .t:not(:disabled):hover, .list li > button:first-child:hover, .results button:hover { background: var(--accent-soft); } .rb:hover { background: rgba(17,24,39,.1); } }
 @media (prefers-reduced-motion: reduce) { *, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } .spin { animation-duration: 1.6s !important; } }
@@ -251,7 +251,11 @@ body:is(.layon, [data-mode="menu"], [data-mode="off"], [data-mode="export"], [da
 body[data-mode="track"] :is(#map, .top, .quick) { filter: none !important; } body[data-mode="track"] #veil { opacity: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .pal i { transition: none; } }
 .sw-c { display: grid; grid-template-columns: repeat(9, minmax(0, 36px)); justify-content: space-between; gap: 6px; } .sw-c button { width: 100%; height: auto; aspect-ratio: 1; padding: 0; position: relative; } .sw-c button::after { content: ""; position: absolute; inset: -8px -3px; }
-body[data-mode="track"] .body { max-height: min(64dvh, 540px); }
+/* תפריטים מעל מפה מטושטשת: מורמים מהקצה, גבוהים לפי התוכן, וכשיש עוד לגלול הסוף נמוג ולא נחתך */
+body:is([data-mode="menu"], [data-mode="off"], [data-mode="export"], [data-mode="details"], [data-mode="track"]) { --edge: 24px; }
+body:is([data-mode="menu"], [data-mode="off"], [data-mode="export"], [data-mode="details"], [data-mode="track"]) .panel:not(.full) .body { max-height: min(66dvh, 600px); }
+.body { padding-bottom: 0.625rem; } .body.cut { -webkit-mask: linear-gradient(#000 calc(100% - 36px), transparent); mask: linear-gradient(#000 calc(100% - 36px), transparent); }
+@media (min-width: 900px) { :root { --edge: 16px; } }
 
 /* כרטיס של מקום במפה */
 .placep .maplibregl-popup-content { padding: 0; border-radius: 1.25rem; background: rgba(255,255,255,.96); box-shadow: 0 2px 6px rgba(17,24,39,.1), 0 14px 36px rgba(17,24,39,.24); animation: swap .18s var(--out); } .placep .maplibregl-popup-tip { border-width: 7px; }
