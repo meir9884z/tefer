@@ -1,6 +1,6 @@
 // ליבת הממשק: מצב, ציור על המפה, ציר העריכה וכלי הבסיס
 import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
-import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData } from "./mapbase.js";
+import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData, POI } from "./mapbase.js";
 import { lesson, learn, tick, hop, hopValue } from "./teach.js"; import { sheet } from "./sheet.js";
 export const $ = id => document.getElementById(id);
 export const S = { h: null, sel: null, head: 0, pick: null, cands: null, mode: "edit", board: null, kmh: +(localStorage.getItem("tf_kmh") || 3.95), eff: +(localStorage.getItem("tf_pace") || 1), get pace() { return this.kmh / 3.95 * this.eff; }, made: new Set(), splitAll: localStorage.getItem("tf_split") === "1", map: null, ready: false, showOrig: false, hideEdit: false };
@@ -125,7 +125,7 @@ export function renderMap() {
   gapM.forEach(m => m.remove()); gapM.length = 0;
   if (f && S.mode === "edit") for (const g of f.gaps.slice(0, 8)) { const b = document.createElement("button"); b.className = "gapb"; b.innerHTML = ic("magnet") + "חיבור"; b.setAttribute("aria-label", `חיבור פער של ${Math.round(g.len)} מטר`); b.onclick = e => { e.stopPropagation(); modes.connect.gap(g); }; gapM.push(new maplibregl.Marker({ element: b }).setLngLat([(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2]).addTo(S.map)); }
   wpM.forEach(m => m.remove()); wpM.length = 0;
-  for (const w of p.waypoints) { const b = document.createElement("button"); b.className = "wpm" + (w.lock ? " lock" : ""); b.title = w.name; b.setAttribute("aria-label", w.name + (w.lock ? ", נקודת חובה" : "")); b.onclick = e => { e.stopPropagation(); if (S.mode !== "edit" && S.mode !== "wp") return modes[S.mode].tap?.({ lng: w.p[0], lat: w.p[1] }, S.map.project([w.p[0], w.p[1]])); setMode("wp", { w }); }; wpM.push(new maplibregl.Marker({ element: b, anchor: "bottom" }).setLngLat(w.p).addTo(S.map)); }
+  for (const w of p.waypoints) { const b = document.createElement("button"); b.className = "wpm" + (w.lock ? " lock" : ""); b.title = w.name; b.setAttribute("aria-label", w.name + (w.lock ? ", נשמרת במסלול" : "")); b.onclick = e => { e.stopPropagation(); if (S.mode !== "edit" && S.mode !== "wp") return modes[S.mode].tap?.({ lng: w.p[0], lat: w.p[1] }, S.map.project([w.p[0], w.p[1]])); setMode("wp", { w }); }; wpM.push(new maplibregl.Marker({ element: b, anchor: "bottom" }).setLngLat(w.p).addTo(S.map)); }
   drawSel(); drawHead();
 }
 // התחלה: משולש "נגן" בירוק. סוף: ריבוע "עצור" באדום. כשהם נופלים על אותו מקום במסך (מסלול מעגלי) מופיע תג אחד עם שניהם
@@ -241,7 +241,7 @@ export function editTap(ll, pt) {
   for (const t of P().tracks) { if (t.hidden) continue; const f = M.flat(t), q = G.nearestOn(p, f.pts, f.cum), d = q.dist - (t.id === P().active ? tol * .4 : 0); if (q.dist <= tol && (!hit || d < hit.d)) hit = { t, f, d }; }
   if (!hit) {
     const poi = S.map.queryRenderedFeatures([[pt.x - 10, pt.y - 10], [pt.x + 10, pt.y + 10]], { layers: ["pois"].filter(l => S.map.getLayer(l)) })[0];
-    if (poi?.properties.name) return poiPop(poi.geometry.coordinates, poi.properties.name);
+    if (poi) return poiPop(poi.geometry.coordinates, poi.properties.name, poi.properties.c);
     if (S.sel || S.pick != null || S.tip) { S.tip = false; S.sel = S.pick = S.cands = null; hideToast(); render(); } return;
   }
   if (hit.t.id !== P().active) { activate(hit.t.id); return toast(`עורכים עכשיו את ${esc(hit.t.name)}`, { ms: 2500 }); }
@@ -253,7 +253,14 @@ export function editTap(ll, pt) {
     if (o.length > 1) toast("המסלול עובר כאן יותר מפעם אחת", { act: "המעבר השני", fn: () => { i = (i + 1) % o.length; put(); }, ms: 8000 }); else hideToast();
   }
 }
-export function poiPop(c, name) { const d = document.createElement("div"); d.innerHTML = `<b>${esc(name)}</b><button class="btn">${ic("lock")}לסמן כנקודת חובה</button><button class="btn go">${ic("nav")}להגיע לכאן</button>`; const pop = new maplibregl.Popup({ closeButton: false, offset: 12 }).setLngLat(c).setDOMContent(d).addTo(S.map); d.querySelector("button").onclick = () => { pop.remove(); addWp([c[0], c[1]], name, true); }; d.querySelector(".go").onclick = () => { pop.remove(); setMode("dest", { p: [c[0], c[1]], name }); }; }
+// כרטיס קטן של מקום במפה: מה זה, כמה הוא רחוק מהמסלול, ושתי פעולות
+export function poiPop(c, name, kind) {
+  const k = POI[kind], t = T(), f = t && !t.hidden && M.flat(t), q = f && G.nearestOn(c, f.pts, f.cum), far = q && q.dist < 30000 ? q.dist < 40 ? `על המסלול, ק״מ ${n((q.d / 1000).toFixed(1))}` : `${q.dist < 1000 ? mt(q.dist) : km(q.dist)} מהמסלול` : "", d = document.createElement("div"); d.className = "place";
+  d.innerHTML = `<header><i style="--c:${k?.color || "#111827"}"><canvas width="66" height="66"></canvas></i><div><b>${esc(name || k?.he || "מקום")}</b><small>${[name && k?.he, far].filter(Boolean).join(" · ")}</small></div></header><div class="acts"><button data-p="go" class="go">${ic("nav")}להגיע לכאן</button><button data-p="save">${ic("pin")}לסמן במפה</button></div>`;
+  const g = d.querySelector("canvas").getContext("2d"); g.scale(3, 3); g.translate(11, 11); g.scale(1.35, 1.35); g.fillStyle = g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.lineCap = g.lineJoin = "round"; if (k) { g.beginPath(); k.draw(g); }
+  const pop = new maplibregl.Popup({ closeButton: false, offset: 16, maxWidth: "none", className: "placep" }).setLngLat(c).setDOMContent(d).addTo(S.map), p = [c[0], c[1]], nm = name || k?.he;
+  d.onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; pop.remove(); b.dataset.p === "go" ? setMode("dest", { p, name: nm }) : addWp(p, nm); };
+}
 export function addWp(p, name = "נקודה", lock = false) { const w = { id: M.uid(), p: [p[0], p[1], null], name, desc: "", lock }; commit({ ...P(), waypoints: [...P().waypoints, w] }, "הוספת נקודה", { sel: S.sel }); setMode("wp", { w }); }
 
 // ---------- שטחי אש ושמורות לאורך קו ----------
