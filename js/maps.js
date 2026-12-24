@@ -15,7 +15,7 @@ function list() {
 function html() {
   if (!cmp) return list(); const cur = seam ? seam.base : L.base;
   el.innerHTML = `<div class="mh"><button class="rb" data-back aria-label="חזרה לרשימת המפות">${ic("right")}</button><div class="seg">${[[1, "שתי מפות"], [0, "מפה אחת"]].map(([k, t]) => `<button data-two="${k}" aria-pressed="${!!seam === !!k}">${t}</button>`).join("")}</div><button class="rb" data-x aria-label="סגירה">${ic("x")}</button></div>
-  <div class="mrow" role="radiogroup" aria-label="בחירת מפה">${MAPS.map(([k, t]) => `<button class="mcard" role="radio" data-base="${k}" aria-checked="${k === cur}"><canvas width="240" height="160"></canvas><span>${t}</span></button>`).join("")}</div>`;
+  <div class="mrow" role="radiogroup" aria-label="בחירת מפה">${MAPS.map(([k, t]) => `<button class="mcard" role="radio" data-base="${k}" aria-checked="${k === cur}"><canvas width="360" height="240"></canvas><span>${t}</span></button>`).join("")}</div>`;
   row().addEventListener("scroll", settle, { passive: true }); shots?.paint();
 }
 function compare(v) { cmp = v; el.classList.toggle("low", v); document.body.classList.toggle("cmpon", v); if (v) { sew(); html(); center(); shots = photographer(); } else { unseam(); shots?.end(); shots = null; byHand = false; if (on) html(); } }
@@ -23,7 +23,7 @@ const row = () => el.querySelector(".mrow"), mid = e => { const b = e.getBoundin
 const center = smooth => { const r = row(), c = chosen(); if (r && c) r.scrollTo({ left: r.scrollLeft + mid(c) - mid(r), behavior: smooth && !slow() ? "smooth" : "instant" }); };
 // החלקה ביד בוחרת את המפה שנעצרה באמצע
 let touch = false, byHand = false, wait = 0;
-function settle() { clearTimeout(wait); wait = setTimeout(() => { if (touch || !byHand || !on) return; byHand = false; const m = mid(row()), c = [...el.querySelectorAll(".mcard")].sort((a, b) => Math.abs(mid(a) - m) - Math.abs(mid(b) - m))[0]; if (c) pick(c.dataset.base); }, 110); }
+function settle() { clearTimeout(wait); wait = setTimeout(() => { if (touch || !byHand || !on) return; byHand = false; if (row().scrollWidth <= row().clientWidth + 2) return; const m = mid(row()), c = [...el.querySelectorAll(".mcard")].sort((a, b) => Math.abs(mid(a) - m) - Math.abs(mid(b) - m))[0]; if (c) pick(c.dataset.base); }, 110); }
 el.addEventListener("touchstart", e => { if (e.target.closest(".mrow")) touch = byHand = true; }, { passive: true }); for (const n of ["touchend", "touchcancel"]) addEventListener(n, e => { if (touch && !e.touches.length) { touch = false; settle(); } }, { passive: true });
 function pick(k, smooth) {
   if (seam) { seam.base = k; dressMap(seam.m, k); seam.names(); } else if (k !== L.base) { last = L.base; L.base = k; applyLayers(); }
@@ -44,20 +44,20 @@ const clone = (box, drop, o) => {
 };
 // ---------- התמונות: מפה קטנה אחת, נסתרת, מתלבשת בכל פעם כמפה אחרת ומצטלמת ----------
 function photographer() {
-  const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-999px;top:0;width:120px;height:80px"; box.setAttribute("aria-hidden", "true"); document.body.append(box);
+  const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-999px;top:0;width:180px;height:120px"; box.setAttribute("aria-hidden", "true"); document.body.append(box);
   const got = {}; let m = null, run = 0, dead = false, bad = false, tm = 0;
   const idle = () => new Promise(r => { const t = setTimeout(r, 5000); m.once("idle", () => { clearTimeout(t); r(); }); m.triggerRepaint(); });
-  const paint = () => { for (const c of el.querySelectorAll(".mcard")) { const g = got[c.dataset.base]; c.classList.toggle("none", !!g?.bad); if (g?.c) c.querySelector("canvas").getContext("2d").drawImage(g.c, 0, 0, 240, 160); } };
+  const paint = () => { for (const c of el.querySelectorAll(".mcard")) { const g = got[c.dataset.base]; c.classList.toggle("none", !!g?.bad); if (g?.c) c.querySelector("canvas").getContext("2d").drawImage(g.c, 0, 0, 360, 240); } };
   const shoot = async () => {
     const me = ++run; if (!m) { m = clone(box, HEAVY, { pixelRatio: 2, canvasContextAttributes: { preserveDrawingBuffer: true } }); m.on("error", e => { if (/^r-/.test(e.sourceId || "")) bad = true; }); await new Promise(r => { m.once("load", r); setTimeout(r, 5000); }); }
     if (dead || me !== run) return; m.jumpTo({ center: S.map.unproject(eye()), zoom: Math.max(4, S.map.getZoom() - .6), bearing: S.map.getBearing() });
-    for (const [k] of [...MAPS].sort((a, b) => (b[0] === L.base) - (a[0] === L.base))) { if (dead || me !== run) return; bad = false; try { dressMap(m, k); await idle(); if (dead || me !== run) return; const c = document.createElement("canvas"); c.width = 240; c.height = 160; c.getContext("2d").drawImage(m.getCanvas(), 0, 0, 240, 160); got[k] = { c, bad }; paint(); } catch (e) { console.warn("thumb", e); } }
+    for (const [k] of [...MAPS].sort((a, b) => (b[0] === L.base) - (a[0] === L.base))) { if (dead || me !== run) return; bad = false; try { dressMap(m, k); await idle(); if (dead || me !== run) return; const c = document.createElement("canvas"); c.width = 360; c.height = 240; c.getContext("2d").drawImage(m.getCanvas(), 0, 0, 360, 240); got[k] = { c, bad }; paint(); } catch (e) { console.warn("thumb", e); } }
   };
   const later = () => { clearTimeout(tm); tm = setTimeout(shoot, 450); }; S.map.on("moveend", later); tm = setTimeout(shoot, 260);
   return { paint, end() { dead = true; clearTimeout(tm); S.map.off("moveend", later); m?.remove(); box.remove(); } };
 }
 // אמצע החלק הפנוי של המפה, מעל החלונית
-const eye = () => { const r = el.getBoundingClientRect(), low = innerWidth < 900; return [innerWidth / 2, low ? Math.max(120, r.top) / 2 + 40 : innerHeight / 2]; };
+const eye = () => { const r = el.getBoundingClientRect(); return [innerWidth / 2, Math.max(120, r.top) / 2 + 40]; };
 
 // ---------- התפר ----------
 function sew() {
