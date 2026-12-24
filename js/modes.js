@@ -1,7 +1,7 @@
 // החלוניות: חיבור, שרטוט, הצמדה, צירוף, קיצור, ניקוי, השוואה, פרטים, שיתוף, פרויקטים
 import { learn, lesson } from "./teach.js"; import { askDrive, findDrive } from "./driveui.js"; import { updown, S, P, T, $, modes, commit, withTrack, dropTrack, addTrack, quiet, setMode, closeMode, head, toast, hideToast, render, stats, eles, eleOf, fillEle, sub, selR, partial, fit, setSrc, fc, ls, ptf, mark, overlay, origLines, zonesOn, setOp, activate, save, undo, backFwd, SIZES, size, applySize, applyCv, changed, esc, n, km, hm, mt, M, G, ic, DB } from "./core.js";
 import { trailRoutes, trailLegs, matchTrail, withElevation, terrainRoutes, analyzeLines, MAX_TERRAIN } from "./route.js";
-import * as SM from "./smart.js"; import { describe, shareText, coordText } from "./places.js"; import { featLines } from "./match.js"; import { spark } from "./timeline.js"; import { loadData, cv, cvc, cvNames, trailHex } from "./mapbase.js"; import * as F from "./formats.js";
+import * as SM from "./smart.js"; import { describe, shareText, coordText } from "./places.js"; import { trackCard, pointCard } from "./card.js"; import { featLines } from "./match.js"; import { spark } from "./timeline.js"; import { loadData, cv, cvc, cvNames, trailHex } from "./mapbase.js"; import * as F from "./formats.js";
 const sw = (id, on, label, small = "", dis = false) => `<label class="row"><span>${label}${small ? `<small>${small}</small>` : ""}</span><input type="checkbox" class="sw" data-sw="${id}" ${on ? "checked" : ""} ${dis ? "disabled" : ""}></label>`;
 const spin = '<span class="spin"></span>', busy = t => `<p class="note">${spin} ${t}</p>`;
 const flatOf = pts => M.flat({ clips: [{ pts }] });
@@ -498,18 +498,32 @@ function shareOpts(sel) {
   return o;
 }
 const pickd = () => E.o.find(x => x.k === E.k), isOwn = v => v.some(t => { const q = offTrail(t.clips); return q.v == null ? t.clips.some(c => c.kind === "terrain" || c.est) : q.v < 0 || q.v > 40; });
+// תצוגה מקדימה של תמונת השיתוף. נבנית ברקע, וכשהיא מוכנה הכפתור נדלק ונשלח מיד
+const cardUi = () => `<button class="cardp" data-act="big" aria-label="הגדלת התמונה"><span>${spin} מכין תמונה…</span></button><div class="btns"><button class="primary" data-act="cshare" disabled>${ic("share")}שיתוף התמונה</button><button class="btn" data-act="csave" style="flex:.55" disabled>${ic("down")}הורדה</button></div>`;
+function cardFill(c) { const b = $("pb").querySelector(".cardp"); if (!b || !c) return; if (c.url && b.dataset.u !== c.url) { b.dataset.u = c.url; b.innerHTML = `<img src="${c.url}" alt="תמונת השיתוף">`; } else if (c.err) b.innerHTML = "<span>התמונה לא נוצרה. אפשר לשתף קובץ, או לנסות שוב</span>"; $("pb").querySelectorAll("[data-act=cshare],[data-act=csave]").forEach(x => x.disabled = !c.url); }
+let cardQ = Promise.resolve(); const cardJob = (alive, make) => { const c = {}; cardQ = cardQ.then(async () => { if (!alive()) return; try { Object.assign(c, await make()); if (!alive()) return; c.url = URL.createObjectURL(c.blob); } catch (e) { console.warn("card", e); c.err = true; } cardFill(alive() && c); }); return c; };
+const cardFree = l => { for (const c of l) if (c?.url) setTimeout(() => URL.revokeObjectURL(c.url), 60000); };
+async function cardSend(c, name) {
+  const f = new File([c.blob], `${clean(name)}.jpg`, { type: "image/jpeg" }); let can = false; try { can = !!navigator.canShare?.({ files: [f] }); } catch {}
+  if (can) try { await navigator.share({ files: [f], text: c.text }); return true; } catch (e) { if (e.name === "AbortError") return; }
+  download(f); const ok = await navigator.clipboard?.writeText(c.text).then(() => true, () => false); toast(ok ? "התמונה ירדה למכשיר, והטקסט הועתק להדבקה" : "התמונה ירדה למכשיר", { ms: 6000 }); return true;
+}
+function cardBig(c) { if (!c?.url) return; const d = document.createElement("div"); d.className = "cardbig"; d.setAttribute("role", "dialog"); d.innerHTML = `<img src="${c.url}" alt="תמונת השיתוף בגדול"><button class="rb" aria-label="סגירה">${ic("x")}</button>`; const end = () => { d.remove(); removeEventListener("keydown", k, true); }, k = e => { if (e.key === "Escape") { e.stopPropagation(); end(); } }; d.onclick = end; addEventListener("keydown", k, true); document.body.append(d); d.querySelector("button").focus(); }
+const bare = s => s.replace(/ \((מעודכן|מקור)\)$/, "").trim() || "מסלול";
+function exportCard() { const my = E, o = pickd(), nm = bare(o.name), k = o.k + "|" + nm; my.last = k; if (my.cards[k]) return cardFill(my.cards[k]); my.cards[k] = cardJob(() => E === my && S.mode === "export" && my.last === k, () => trackCard(o.v, nm, { wps: my.wps && o.k !== "orig" ? wpsFor(o.v) : [] })); }
 modes.export = {
-  enter() { const sel = partial() ? selR() : null; E = { fmt: "gpx", times: true, wps: P().waypoints.length > 0, o: shareOpts(sel) }; E.k = E.o[0].k; const my = E; Promise.all(E.o.flatMap(x => x.v).map(t => offTrail(t.clips))).then(v => { if (E === my && S.mode === "export" && v.some(Boolean)) render(); }); },
+  enter() { const sel = partial() ? selR() : null; E = { tab: "img", cards: {}, fmt: "gpx", times: true, wps: P().waypoints.length > 0, o: shareOpts(sel) }; E.k = E.o[0].k; const my = E; Promise.all(E.o.flatMap(x => x.v).map(t => offTrail(t.clips))).then(v => { if (E === my && S.mode === "export" && v.some(Boolean)) render(); }); },
   html() {
     const c = pickd(), v = c.v, segs = v.map(M.segments), hasT = segs.some(s => s.some(q => q.some(p => p[3] != null))), okT = segs.every(F.timesOk), g = v.reduce((s, t) => s + M.flat(t).gaps.length, 0);
     return { head: head("שיתוף"), body: `${E.o.length > 1 ? `<div class="shp" role="radiogroup" aria-label="מה לשתף">${E.o.map(x => `<button role="radio" data-act="what" data-v="${x.k}" aria-checked="${x.k === E.k}"><i></i><span>${x.l}</span>${x.tag ? `<em>${x.tag}</em>` : ""}<b>${km(x.v.reduce((s, t) => s + M.flat(t).len, 0))}</b></button>`).join("")}</div>` : ""}
-      <label><h4>שם הקובץ</h4><input class="inp" id="e-n" value="${esc(c.name)}" maxlength="80" enterkeyhint="done"></label><div class="btns"><button class="primary" data-act="share">${ic("share")}וואטסאפ ושיתוף</button><button class="btn" data-act="save" style="flex:.55">${ic("down")}הורדה</button></div>
+      <input class="inp" id="e-n" value="${esc(c.name)}" maxlength="80" enterkeyhint="done" aria-label="שם"><div class="seg" style="margin:0.625rem 0">${[["img", "תמונה"], ["file", "קובץ לניווט"]].map(([k, l]) => `<button data-act="tab" data-v="${k}" aria-pressed="${E.tab === k}">${l}</button>`).join("")}</div><div class="duo"><div ${E.tab === "img" ? "" : "inert"}>${cardUi()}</div><div ${E.tab === "file" ? "" : "inert"}><div class="btns" style="margin-top:0"><button class="primary" data-act="share">${ic("share")}וואטסאפ ושיתוף</button><button class="btn" data-act="save" style="flex:.55">${ic("down")}הורדה</button></div>
       ${g ? `<div class="warn">יש ${g === 1 ? "פער אחד" : `${n(g)} פערים`} במסלול. הקובץ תקין, אבל באפליקציות אחרות הקו יופיע קטוע.</div>` : ""}${isOwn(v) && v.every(t => offTrail(t.clips).v != null) ? `<div class="warn">חלק מהקו תוכנן בשטח ולא נבדק. זה ייכתב גם בתיאור הקובץ.</div>` : ""}
-      <h4 style="margin-top:12px">סוג הקובץ</h4><div class="seg">${[["gpx", "GPX"], ["kml", "KML"], ["geojson", "GeoJSON"]].map(([k, l]) => `<button data-act="fmt" data-v="${k}" aria-pressed="${E.fmt === k}">${l}</button>`).join("")}</div>
-      ${hasT && E.fmt === "gpx" ? sw("times", E.times && okT, "זמני ההקלטה", okT ? "כבו אם לא רוצים לשתף מתי הלכתם" : "הוסרו: אחרי שינוי הסדר או הוספת קטעים הם כבר לא רציפים", !okT) : ""}${P().waypoints.length ? `<div ${E.k !== "orig" && wpsFor(v).length ? "" : 'style="visibility:hidden" inert'}>${sw("wps", E.wps, "כולל נקודות מסומנות")}</div>` : ""}` };
+      <h4 style="margin-top:8px">סוג הקובץ</h4><div class="seg">${[["gpx", "GPX"], ["kml", "KML"], ["geojson", "GeoJSON"]].map(([k, l]) => `<button data-act="fmt" data-v="${k}" aria-pressed="${E.fmt === k}">${l}</button>`).join("")}</div>
+      ${hasT && E.fmt === "gpx" ? sw("times", E.times && okT, "זמני ההקלטה", okT ? "כבו אם לא רוצים לשתף מתי הלכתם" : "הוסרו: אחרי שינוי הסדר או הוספת קטעים הם כבר לא רציפים", !okT) : ""}${P().waypoints.length ? `<div ${E.k !== "orig" && wpsFor(v).length ? "" : 'style="visibility:hidden" inert'}>${sw("wps", E.wps, "כולל נקודות מסומנות")}</div>` : ""}</div></div>` };
   },
-  bind(B) { B.querySelector("#e-n").oninput = e => pickd().name = e.target.value; }, sw: { wps(v) { E.wps = v; }, times(v) { E.times = v; } },
+  bind(B) { const i = B.querySelector("#e-n"); i.oninput = e => pickd().name = e.target.value; i.onchange = () => { render(); }; exportCard(); }, leave() { cardFree(Object.values(E?.cards || {})); }, sw: { wps(v) { E.wps = v; }, times(v) { E.times = v; } },
   acts: {
+    tab(e) { E.tab = e.dataset.v; render(); }, big() { cardBig(E.cards[E.last]); }, async cshare() { const c = E.cards[E.last]; if (await cardSend(c, bare(pickd().name))) done(); }, csave() { download(new File([E.cards[E.last].blob], `${clean(bare(pickd().name))}.jpg`, { type: "image/jpeg" })); toast("התמונה ירדה למכשיר"); },
     what(e) { E.k = e.dataset.v; render(); }, fmt(e) { E.fmt = e.dataset.v; render(); }, save() { const f = makeFile(); download(f); done(); toast(`הקובץ ${esc(f.name)} ירד למכשיר`); }, share() { send(makeFile()); },
   },
 };
@@ -598,15 +612,21 @@ modes.dest = {
     const t = T(), has = GO.q, r = (a, i, l, s) => `<li><button data-act="${a}"><span class="li">${ic(i)}<b>${l}</b></span><small>${s}</small></button></li>`, ll = `${GO.p[1].toFixed(5)}, ${GO.p[0].toFixed(5)}`;
     return { head: head(esc(GO.name || "נקודת ציון"), GO.name === ll ? "" : GO.d && GO.d.full !== GO.name ? esc(GO.d.full) : n(ll)), body: GO.pick ? `<div class="tip">הקישו על המפה במקום שממנו יוצאים.</div><div class="btns"><button class="btn" data-act="nopick">חזרה</button></div>` : `<div class="tools four">${[["wa", "wa", "וואטסאפ"], ["shr", "share", "שיתוף"], ["cp", "copy", "העתקה"], ...(GO.saved ? [] : [["save", "lock", "לסמן במפה"]])].map(([a, i, l]) => `<button class="t" data-act="${a}">${ic(i)}<span>${l}</span></button>`).join("")}</div><h4 style="margin-top:8px">להגיע לכאן. מאיפה יוצאים?</h4><ul class="list">${r("me", "me", "מהמיקום שלי", GO.busy ? spin : "")}${r("map", "pin", "ממקום שאבחר במפה", "")}${has ? r("tail", "exit", `מהסוף של ${esc(t.name)}`, `${km(GO.end)} בקו אווירי`) + (GO.end - GO.q.dist > 100 ? r("near", "split", "מהמקום הכי קרוב במסלול", `ק״מ ${n((GO.q.d / 1000).toFixed(1))} · ${km(GO.q.dist)}`) : "") : ""}</ul>` };
   },
-  draw() { overlay.forEach(m => m.remove()); overlay.length = 0; if (!GO.saved) { const el = document.createElement("div"); el.className = "destm"; el.innerHTML = ic("pin"); mark(GO.p, el, { anchor: "bottom" }); } },
+  draw(o = GO) { overlay.forEach(m => m.remove()); overlay.length = 0; if (!o.saved) { const el = document.createElement("div"); el.className = "destm"; el.innerHTML = ic("pin"); mark(o.p, el, { anchor: "bottom" }); } },
   tap(ll, _, held) { const p = [+ll.lng.toFixed(6), +ll.lat.toFixed(6)]; if (GO.pick) way(p); else setMode("dest", { p, held }); },      // נעיצה במקום אחר מחליפה את הסיכה
   acts: {
     async me() { const z = GO; z.busy = true; render(); try { const p = await locate(); if (GO === z) way(p); } catch (e) { if (GO === z) { z.busy = false; render(); toast(e.message, { err: true }); } } },
     map() { GO.pick = true; render(); }, nopick() { GO.pick = false; render(); }, tail() { const p = M.flat(T()).pts; way(p[p.length - 1], true); }, near() { const f = M.flat(T()); way(G.pointAt(f.pts, f.cum, GO.q.d)); },
     save() { const w = { id: M.uid(), p: [...GO.p, null], name: GO.name || "נקודת ציון", desc: "", lock: false }; commit({ ...P(), waypoints: [...P().waypoints, w] }, "סימון נקודה", { msg: "הנקודה סומנה במפה" }); GO.saved = true; render(); },
-    wa() { window.open("https://wa.me/?text=" + encodeURIComponent(placeText()), "_blank", "noopener"); }, async shr() { const text = placeText(); if (navigator.share) try { await navigator.share({ text }); return; } catch (e) { if (e.name === "AbortError") return; } modes.dest.acts.cp(); },
+    wa() { window.open("https://wa.me/?text=" + encodeURIComponent(placeText()), "_blank", "noopener"); }, shr() { setMode("pcard", { p: GO.p, name: GO.name, saved: GO.saved }); },
     async cp() { try { await navigator.clipboard.writeText(placeText()); toast("המיקום הועתק, עם הנ״צ ועם קישורים ל־Waze ול־Google Maps"); } catch { toast("ההעתקה נחסמה בדפדפן", { err: true }); } },
   },
+};
+// שיתוף נקודה: אותה תמונה יפה, עם סיכה
+let PC = null; modes.pcard = {
+  enter(d) { const my = PC = { ...d }, nm = d.name && !/^-?\d+\.\d+, /.test(d.name) ? d.name : ""; my.nm = nm || "נקודה"; my.c = cardJob(() => PC === my, () => pointCard(d.p, nm)); }, leave() { cardFree([PC?.c]); PC = null; },
+  html: () => ({ head: head("שיתוף הנקודה", PC.name ? esc(PC.name) : ""), body: cardUi() }), bind() { cardFill(PC.c); }, draw() { modes.dest.draw(PC); },
+  acts: { close() { const { p, name, saved } = PC; setMode("dest", { p, name, saved }); }, big() { cardBig(PC.c); }, cshare() { cardSend(PC.c, PC.nm); }, csave() { download(new File([PC.c.blob], `${clean(PC.nm)}.jpg`, { type: "image/jpeg" })); toast("התמונה ירדה למכשיר"); } },
 };
 const placeText = () => { const nm = GO.name && !/^-?\d+\.\d+, /.test(GO.name) ? GO.name : "", full = GO.d?.full || ""; return shareText(GO.p, nm && full && !full.includes(nm) ? `${nm} (${full})` : full || nm); };
 function way(from, append) {
