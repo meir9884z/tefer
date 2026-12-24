@@ -151,12 +151,12 @@ export function elevAt(g, p) {
 // בדיקת קו כלשהו מול השטח: כך משווים בין קו ישר, שביל והצעת שטח באותן אמות מידה
 export function analyze(g, line) {
   const pts = densify(line, 12), cum = cumLen(pts), el = pts.map(p => elevAt(g, p)), c = climb(pts, el, cum), L = cum[cum.length - 1];
-  const r = { dist: L, up: c.up, down: c.down, max: 0, on: 0, mil: 0, nr: 0, stream: 0, steep: 0, cliffs: 0, blocked: 0 };
+  const r = { dist: L, up: c.up, down: c.down, max: 0, on: 0, mil: 0, nr: 0, stream: 0, steep: 0, cliffs: 0, blocked: 0, road: 0 };
   let was = false, j = 0;
   for (let i = 0; i < pts.length; i++) {
     const [x, y] = g.xy(pts[i]).map(Math.round), k = y * g.W + x, d = i ? cum[i] - cum[i - 1] : 0, inside = x >= 0 && y >= 0 && x < g.W && y < g.H; if (!inside) { was = false; continue; }
     // "על שביל" = עד רוחב תא אחד משביל ממופה
-    let on = false; for (let a = -1; a <= 1 && !on; a++) for (let b = -1; b <= 1; b++) { const q = (y + b) * g.W + x + a; if (g.trail[q] === T.TRAIL) { on = true; break; } }
+    let on = false, road = false; for (let a = -1; a <= 1 && !on; a++) for (let b = -1; b <= 1; b++) { const q = (y + b) * g.W + x + a; if (g.trail[q] === T.TRAIL) { on = true; break; } if (g.trail[q] === T.ROAD) road = true; } if (road && !on) r.road += d;
     if (on) r.on += d; else { if (g.zone[k] & 1) r.mil += d; if (g.zone[k] & 2) r.nr += d; if (g.stream[k]) r.stream += d; if (g.block[k]) r.blocked += d; }
     const cl = g.segs ? !!i && crosses(g, g.xy(pts[i - 1]), g.xy(pts[i])) : !!g.cliff[k] && !on; if (cl && !was) r.cliffs++; was = cl;
     while (cum[i] - cum[j] > 45) j++;

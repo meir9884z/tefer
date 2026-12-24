@@ -463,15 +463,17 @@ const OC = new WeakMap(), orig = l => { if (!OC.has(l[0])) OC.set(l[0], l.map(s 
 // ================= פרטים =================
 let I = null;
 modes.details = {
-  async enter() { const t = T(); I = { at: "07:00" }; const my = I, seg = M.segments(t); zonesOn(seg).then(z => { if (I === my) { I.z = z; render(); } }); poisOn(t).then(p => { if (I === my) { I.pois = p; render(); } }); },
+  async enter() { const t = T(); I = { at: "07:00" }; const my = I, seg = M.segments(t); zonesOn(seg).then(z => { if (I === my) { I.z = z; render(); } }); poisOn(t).then(p => { if (I === my) { I.pois = p; render(); } });
+    // כמה באמת עובר מחוץ לשביל: קו שתוכנן ב״שטח״ הולך ברובו על דרכים, ולכן מודדים ולא סופרים את כולו
+    const ter = t.clips.filter(c => c.kind === "terrain" || c.est).map(c => c.pts); if (ter.length) analyzeLines(ter, () => I === my).then(r => r.reports.reduce((s, x) => s + x.off - x.road, 0), () => -1).then(v => { if (I === my) { I.off = v; render(); } }); },
   leave() { I = null; },
   html() {
     const t = T(), f = M.flat(t), s = stats(f), e = eles(f), mv = t.clips.every(c => c.kind === "rec" || c.kind === "clean") ? G.movingHours(f.pts) : null; let mg = 0; for (let d = 0; d < f.len; d += Math.max(30, f.len / 500)) mg = Math.max(mg, Math.abs(G.gradeAt(f.cum, e, G.lowerIdx(f.cum, d))));
-    const [hh, mm] = I.at.split(":").map(Number), st = new Date(); st.setHours(hh, mm, 0, 0); if (st < Date.now()) st.setDate(st.getDate() + 1); const fin = new Date(+st + s.h * 36e5), sun = G.sunTimes(st, f.pts[0][0], f.pts[0][1]).set, tm = d => n(d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })), late = fin > new Date(+sun - 30 * 6e4), so = SM.selfOverlap(f), un = t.clips.reduce((q, c) => q + (c.kind === "terrain" ? G.lineLen(c.pts) : c.est || 0), 0);
+    const [hh, mm] = I.at.split(":").map(Number), st = new Date(); st.setHours(hh, mm, 0, 0); if (st < Date.now()) st.setDate(st.getDate() + 1); const fin = new Date(+st + s.h * 36e5), sun = G.sunTimes(st, f.pts[0][0], f.pts[0][1]).set, tm = d => n(d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })), late = fin > new Date(+sun - 30 * 6e4), so = SM.selfOverlap(f);
     const z = (m, cls, l) => m?.size ? `<div class="${cls}">${l} ${[...m].map(([k, v]) => `${esc(k)} (${km(v)})`).join(", ")}</div>` : "";
     const tile = (i, l, v) => `<div><small>${ic(i)}${l}</small><b>${v}</b></div>`, at = e => s.h * S.eff / e;
     return { head: head(esc(t.name), "פרטי המסלול"), body: `<div class="tiles">${tile("walk", "מרחק", km(s.dist))}${tile("climb", "עלייה", mt(s.up))}${tile("drop", "ירידה", mt(s.down))}${tile("peak", "נקודה גבוהה", s.max == null ? "—" : mt(s.max))}${tile("low", "נקודה נמוכה", s.min == null ? "—" : mt(s.min))}${tile("slope", "שיפוע מרבי", n(Math.round(mg) + "%"))}</div>
-      ${z(I.z?.mil, "bad", "עובר בשטח אש:")}${un ? `<div class="warn">${km(un)} לפי ניתוח שטח לא מאומת.</div>` : ""}
+      ${z(I.z?.mil, "bad", "עובר בשטח אש:")}${I.off > 40 ? `<div class="warn">כ־${I.off < 1000 ? mt(Math.round(I.off / 10) * 10) : `${n((I.off / 1000).toFixed(1))} ק״מ`} מהמסלול עוברים בשטח פתוח, בלי שביל במפה. כדאי לבדוק את הקטע הזה לפני שיוצאים.</div>` : I.off === -1 ? `<div class="warn">חלק מהמסלול תוכנן בשטח, ואולי אין שם שביל. כדאי לבדוק לפני שיוצאים.</div>` : ""}
       <h4 style="margin-top:12px">קצב הליכה ממוצע במסלול הזה</h4><div class="seg two">${[[.75, "רגוע"], [1, "רגיל"], [1.25, "מהיר"]].map(([v, l]) => `<button data-act="pace" data-v="${v}" aria-pressed="${S.eff === v}"><b>${l}</b><small>${n((s.dist / 1000 / (at(v) || 1)).toFixed(1))} קמ״ש</small></button>`).join("")}</div>
       <div class="trip"><label><small>יציאה</small><b class="n">${I.at}</b><input type="time" id="i-at" value="${I.at}" aria-label="שעת יציאה"></label><div class="trl"><span>${ic("clock")}${hm(s.h)} שע׳</span></div><div><small>סיום</small><b>${tm(fin)}</b></div></div>
       <div class="${late ? "warn" : "tip"}">השקיעה ב־${tm(sun)}. ${late ? "הסיום קרוב לחושך או אחריו." : `יישארו ${hm((sun - fin) / 36e5)} שעות אור.`} בלי זמן להפסקות.</div>
