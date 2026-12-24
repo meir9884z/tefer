@@ -115,25 +115,56 @@ modes.draw = {
     return { head: head(D.legs.length ? km(L) : "מסלול חדש", D.busy ? `${spin} מחפש דרך…` : D.edit ? "עריכת הקו" : D.legs.length ? "הקישו כדי להמשיך" : D.start ? "הקישו לאן להמשיך" : D.mode === "free" ? "גררו אצבע על המפה" : "הקישו על ההתחלה", { ok: "סיום", okDis: !D.legs.length || D.busy || D.edit && !D.past.length, extra: backFwd(D.past.length && !D.busy, D.next.length && !D.busy) }),
       body: `<div class="seg" role="group" aria-label="איך הקו עובר">${DM.map(([k, i, l]) => `<button data-act="mode" data-v="${k}" aria-pressed="${D.mode === k}">${ic(i)}${l}</button>`).join("")}</div>${t && !D.fresh && (D.edit || !D.legs.length) ? `<div class="chips"><button class="chip" style="--c:#b91c1c" data-act="end" data-v="end" aria-pressed="${D.end === "end"}"><i></i>להמשיך מהסוף</button><button class="chip" style="--c:#15803d" data-act="end" data-v="start" aria-pressed="${D.end === "start"}"><i></i>מההתחלה</button>${D.past.length ? "" : `<button class="chip" data-act="end" data-v="new" aria-pressed="${D.end === "new"}">מסלול נוסף</button>`}</div>` : ""}${D.noteT ? `<p class="note fleet">${D.edit && !D.modeSet ? EDIT : NOTE[D.mode]}</p>` : ""}` };
   },
-  draw() { const c = dcol(); setSrc("draft", fc(real().map(l => ls(l.pts, { c })))); setSrc("alts", fc(D.legs.filter(l => l.kind === "gap").map(l => ls(l.pts, { c: "#b3195a", on: false, dash: true })))); overlay.forEach(m => m.remove()); overlay.length = 0; if (D.start && D.end !== "new") { const el = document.createElement("div"); el.className = "endl " + D.end; el.textContent = D.end === "end" ? "ממשיכים מהסוף" : "ממשיכים מההתחלה"; mark(tail(), el, { anchor: "bottom", offset: [0, -15] }); }
-    setSrc("spots", fc(nodes().map((p, i, a) => ptf(p, { c: !i ? "#15803d" : D.edit && i === a.length - 1 ? "#b91c1c" : c })))); },
-  tap(ll) { if (Date.now() - (D.stroke || 0) <= 350) return; const p = [ll.lng, ll.lat], h = D.edit && hitLine(p, 14); if (h && !(h.node != null && G.hav(p, atStart() ? nodes().at(-1) : D.start) < mpp(p[1]) * 22)) return toast("כדי להזיז את הקו: לחיצה ארוכה עליו, ואז גרירה", { ms: 3500 }); addLeg(p); },
-  undo() { if (D.busy || !D.past.length) return; D.next.push(snap()); Object.assign(D, D.past.pop()); render(); }, redo() { if (D.busy || !D.next.length) return; D.past.push(snap()); Object.assign(D, D.next.pop()); render(); },
+  draw() { const c = dcol(); setSrc("draft", fc(real().map(l => ls(l.pts, { c })))); setSrc("alts", fc(D.legs.filter(l => l.kind === "gap").map(l => ls(l.pts, { c: "#b3195a", on: false, dash: true })))); overlay.forEach(m => m.remove()); overlay.length = 0; if (D.start && D.end !== "new" && picked() == null) { const el = document.createElement("div"); el.className = "endl " + D.end; el.textContent = D.end === "end" ? "ממשיכים מהסוף" : "ממשיכים מההתחלה"; mark(tail(), el, { anchor: "bottom", offset: [0, -15] }); }
+    setSrc("spots", fc(nodes().map((p, i, a) => i && D.legs[i]?.soft ? null : ptf(p, { c: !i ? "#15803d" : D.edit && i === a.length - 1 ? "#b91c1c" : c })).filter(Boolean))); if (picked() != null) nodeMenu(picked()); },
+  tap(ll) { if (Date.now() - (D.stroke || 0) <= 350) return; if (D.busy) return; const p = [ll.lng, ll.lat], tol = mpp(p[1]) * 20; if (picked() != null) { D.pick = null; return render(); } let b = null; nodes().forEach((q, i) => { const m = G.hav(p, q); if (shown(i) && m <= tol && (!b || m < b.m)) b = { i, m }; }); if (b) { D.pick = { i: b.i, legs: D.legs }; hideToast(); return render(); } if (D.edit && hitLine(p, 14)) return toast("כדי להזיז את הקו: לחיצה ארוכה עליו, ואז גרירה", { ms: 3500 }); addLeg(p); },
+  undo() { if (D.busy || !D.past.length) return; D.pick = null; D.next.push(snap()); Object.assign(D, D.past.pop()); render(); }, redo() { if (D.busy || !D.next.length) return; D.past.push(snap()); Object.assign(D, D.next.pop()); render(); },
   acts: {
-    mode(e) { D.modeSet = 1; D.mode = e.dataset.v; localStorage.setItem("tf_draw", D.mode); setDrag(); say(); render(); }, end(e) { const v = e.dataset.v, was = D.edit; D.end = v; D.edit = v !== "new"; if (was !== D.edit) { D.past = []; D.next = []; D.legs = []; anchor(); } render(); },
+    mode(e) { D.modeSet = 1; D.pick = null; D.mode = e.dataset.v; localStorage.setItem("tf_draw", D.mode); setDrag(); say(); render(); }, end(e) { const v = e.dataset.v, was = D.edit; D.end = v; D.edit = v !== "new"; if (was !== D.edit) { D.past = []; D.next = []; D.legs = []; anchor(); } render(); },
     async ok() {
-      const d = D, t = T(); if (d.edit) return saveEdit(d, t); let clips = []; for (const l of d.legs) { const p = clips[clips.length - 1]; if (p && p.kind === l.kind) p.pts.push(...l.pts.slice(1)); else clips.push({ kind: l.kind, pts: l.pts.slice() }); } D.busy = 1; render();
-      clips = await Promise.all(clips.map(async c => M.mkClip(c.kind, await withElevation(c.pts, d.start?.[2] != null ? d.start : null, null).catch(() => c.pts.map(p => [p[0], p[1], null, null]))))); if (D !== d) return;
-      const r = addTrack(`מסלול ${P().tracks.length + 1}`, clips); S.made.add(r.t.id); commit(r.p, "מסלול חדש", { head: 0 }); closeMode();
+      const d = D, t = T(); d.busy = 1; render(); const clips = await clipsOf(d.legs); if (D !== d) return;
+      if (d.edit) commit(withTrack(M.setClips(t, clips)), "עריכת הקו", { msg: "המסלול עודכן" }); else { const r = addTrack(`מסלול ${P().tracks.length + 1}`, clips); S.made.add(r.t.id); commit(r.p, "מסלול חדש", { head: 0 }); } closeMode();
     },
   },
 };
-async function saveEdit(d, t) {               // מה שלא נגעו בו נשמר בדיוק כמו שהיה, עם הגבהים והזמנים
-  const out = []; let gap = true; for (const l of d.legs) { if (l.kind === "gap") { gap = true; continue; } const p = out.at(-1); if (l.clip) out.push(l.clip); else if (p && !gap && p.fresh && p.kind === l.kind) p.pts.push(...l.pts.slice(1)); else out.push({ fresh: true, kind: l.kind, pts: l.pts.slice() }); gap = false; }
-  d.busy = 1; render(); const near = (c, i) => c && !c.fresh && c.pts.at(i)[2] != null ? c.pts.at(i) : null;
-  const clips = await Promise.all(out.map(async (c, i) => c.fresh ? M.mkClip(c.kind, await withElevation(c.pts, near(out[i - 1], -1), near(out[i + 1], 0)).catch(() => c.pts.map(p => [p[0], p[1], null, null]))) : c)); if (D !== d) return;
-  commit(withTrack(M.setClips(t, clips)), "עריכת הקו", { msg: "המסלול עודכן" }); closeMode();
+async function clipsOf(legs) {                // מה שלא נגעו בו נשמר בדיוק כמו שהיה, עם הגבהים והזמנים
+  const out = []; let gap = true; for (const l of legs) { if (l.kind === "gap") { gap = true; continue; } const p = out.at(-1); if (l.clip) out.push(l.clip); else if (p && !gap && p.fresh && p.kind === l.kind) p.pts.push(...l.pts.slice(1)); else out.push({ fresh: true, kind: l.kind, pts: l.pts.slice() }); gap = false; }
+  const near = (c, i) => c && !c.fresh && c.pts.at(i)[2] != null ? c.pts.at(i) : null;
+  return Promise.all(out.map(async (c, i) => c.fresh ? M.mkClip(c.kind, await withElevation(c.pts, near(out[i - 1], -1), near(out[i + 1], 0)).catch(() => c.pts.map(p => [p[0], p[1], null, null]))) : c));
 }
+// ---- תפריט של נקודה: הקשה קצרה עליה
+const picked = () => D.pick && D.pick.legs === D.legs && !D.busy ? D.pick.i : null, shown = i => !i || i === D.legs.length || !D.legs[i].soft;
+const nodeInfo = i => { const L = D.legs, k = L.length, end = !i || i === k, gap = L[i - 1]?.kind === "gap" || L[i]?.kind === "gap"; return { end, split: !end && L.slice(0, i).some(l => l.kind !== "gap") && L.slice(i).some(l => l.kind !== "gap"), del: !gap && (!end || !D.edit || endCut(i).length > 0), loop: end && k > (D.edit ? 0 : 1) && i === (atStart() ? k : 0) && G.hav(D.start, L[k - 1].pts.at(-1)) > 5 }; };
+const endCut = i => { const L = D.legs; if (!i) { let k = 1; while (k < L.length && (L[k].soft || L[k].kind === "gap")) k++; return L.slice(k); } let k = L.length - 1; while (k > 0 && (L[k].soft || L[k - 1].kind === "gap")) k--; return L.slice(0, k); };
+function nodeMenu(i) {
+  const q = nodeInfo(i), p = nodes()[i], at = S.map.project([p[0], p[1]]), w = S.map.getContainer().clientWidth, el = document.createElement("div"), up = at.y > 190;
+  el.className = "nodem"; el.innerHTML = (q.loop ? `<button data-n="loop">${ic("loop")}סגירת מעגל</button>` : "") + (q.split ? `<button data-n="split">${ic("split")}פיצול כאן</button>` : "") + (q.del ? `<button data-n="del" class="red">${ic("del")}מחיקת הנקודה</button>` : ""); if (!el.firstChild) el.innerHTML = "<span>קצה המסלול. לחיצה ארוכה וגרירה מזיזות אותו</span>";
+  el.onclick = e => { e.stopPropagation(); const b = e.target.closest("[data-n]"); if (!b || !D || D.busy) return; D.pick = null; ({ del: () => removeNode(i), split: () => splitNode(i), loop: () => { render(); addLeg([p[0], p[1]]); } })[b.dataset.n](); };
+  const ring = document.createElement("div"); ring.className = "noder"; mark(p, ring); const m = mark(p, el, { anchor: up ? "bottom" : "top", offset: [0, up ? -20 : 20] }), half = el.offsetWidth / 2 + 8; m.setOffset([G.clamp(at.x, half, Math.max(half, w - half)) - at.x, up ? -20 : 20]);
+}
+async function splitNode(i) {
+  const d = D, t = T(), [A, B] = [d.legs.slice(0, i), d.legs.slice(i)]; d.busy = 1; render(); const [a, b] = await Promise.all([clipsOf(A), clipsOf(B)]); if (D !== d) return;
+  let q; if (d.edit) { q = addTrack(t.name + " ב׳", b, withTrack(M.setClips(t, a)), { srcs: t.srcs }); q.p = { ...q.p, active: t.id }; } else { const k = P().tracks.length, x = addTrack(`מסלול ${k + 1}`, a); S.made.add(x.t.id); q = addTrack(`מסלול ${k + 2}`, b, x.p); q.p = { ...q.p, active: x.t.id }; }
+  S.made.add(q.t.id); commit(q.p, "פיצול בנקודה", { msg: "נוצרו שני מסלולים", head: 0 }); closeMode();
+}
+// מחיקה: הקו מתחבר מחדש בדרך הטובה ביותר בשבילים בין הנקודות הסמוכות. נקודה שנוצרה בגרירה משחזרת רק את החלק שהגרירה שינתה
+async function removeNode(i) {
+  const d = D, L = d.legs, k = L.length, set = (l, s = d.start) => { step(); d.start = s; d.legs = l; };
+  if (!i || i === k) { const r = k ? endCut(i) : [], cut = L.reduce((s, l) => s + G.lineLen(l.pts), 0) - r.reduce((s, l) => s + G.lineLen(l.pts), 0); set(r, r.length ? r[0].pts[0] : k ? (i ? d.start : L[k - 1].pts.at(-1)) : null); render(); if (cut > 300) toast(`נמחקו ${km(cut)} ${i ? "מהסוף" : "מההתחלה"}`, { ms: 3500 }); return; }
+  const A = L[i - 1], B = L[i], la = G.lineLen(A.pts), lb = G.lineLen(B.pts), ra = Math.min(la, A.tail || (A.clip ? 1500 : la)), rb = Math.min(lb, B.head || (B.clip ? 1500 : lb)), cutA = la - ra > 5, cutB = lb - rb > 5;
+  let pre = L.slice(0, i - 1), post = L.slice(i + 1); const keep = () => set([...pre, A, { ...B, soft: true }, ...post]);
+  if (A.kind === "free" && B.kind === "free") { keep(); return render(); }
+  const a = G.pointAt(A.pts, G.cumLen(A.pts), la - ra).slice(0, 2), b = G.pointAt(B.pts, G.cumLen(B.pts), rb).slice(0, 2);
+  if (A.kind === "line" && B.kind === "line" && !A.clip && !B.clip) { set([...pre, { soft: A.soft, kind: "line", pts: [a, b] }, ...post]); return render(); }
+  d.busy = 1; render();
+  try {
+    let leg = null; if (G.hav(a, b) > 8) { if (d.mode === "terrain") leg = await groundLeg(a, b, d); else { const [l] = await trailLegs([a, b]); if (l.length > 1 && G.hav(a, l[0]) < 40 && G.hav(b, l.at(-1)) < 40) leg = { kind: "trail", pts: dockTo(l, a, b) }; } } if (D !== d) return;
+    if (!leg || G.lineLen(leg.pts) > (ra + rb) * .98 - 5) { keep(); toast(leg ? "הנקודה נמחקה. הקו כבר עובר בדרך הטובה ביותר" : "הנקודה נמחקה. אין כאן שביל ממופה אחר, ולכן הקו נשאר", { ms: 3500 }); }
+    else { if (cutA) pre = [...pre, ...legCut(A, 0, la - ra)]; if (cutB) post = [...legCut(B, rb, lb), ...post]; let pts = leg.pts; if (cutA) [pre, pts] = trimA(pre, pts); if (cutB) [pts, post] = trimB(pts, post); const mid = [{ kind: leg.kind, pts, soft: cutA ? true : A.soft }]; set(weld(pre, mid, post, cutA, cutB)); }
+  } catch (e) { if (D === d) { keep(); toast("לא הצלחתי לחשב דרך חדשה. הנקודה נמחקה והקו נשאר", { err: true }); } }
+  if (D === d) { d.busy = 0; render(); }
+}
+lesson({ k: "node", text: "הקשה על נקודה: מחיקה או פיצול", when: () => S.mode === "draw" && D?.legs.length > 1 && !D.busy && picked() == null, run: () => () => {} });
 lesson({ k: "bend", text: "לחיצה ארוכה על הקו, ואז גוררים אותו לשביל אחר", when: () => S.mode === "draw" && !!D?.legs.length && !D.busy, run: () => () => {} });
 const dcol = () => D.end === "new" ? "#111827" : T().color, mpp = la => 78271.5 * Math.cos(la * Math.PI / 180) / 2 ** S.map.getZoom();
 const anchor = () => { const t = T(); S.lift = D.edit; if (!D.edit) D.start = null; else { D.legs = lift(t); D.start = t.clips[0].pts[0]; } };
@@ -175,16 +206,27 @@ function hitLine(p, px) {
   const tol = mpp(p[1]) * px, N = nodes(); let best = null; N.forEach((q, i) => { const m = G.hav(p, q); if (m <= tol && (!best || m < best.m)) best = { node: i, m }; }); if (best) return best;
   D.legs.forEach((l, i) => { if (l.kind === "gap") return; const q = G.nearestOn(p, l.pts, l.cum ||= G.cumLen(l.pts)); if (q.dist <= tol && (!best || q.dist < best.m)) best = { leg: i, d: q.d, m: q.dist }; }); return best;
 }
-const legCut = (l, a, b) => M.slice({ clips: [l.clip || { id: "x", kind: l.kind, pts: l.pts }] }, a, b).map(c => l.clip ? { kind: c.kind, pts: c.pts, clip: c } : { kind: l.kind, pts: c.pts.map(p => p.slice(0, 2)) });
+const legCut = (l, a, b) => M.slice({ clips: [l.clip || { id: "x", kind: l.kind, pts: l.pts }] }, a, b).map((c, i, x) => ({ soft: i || a ? false : l.soft, head: i || a ? 0 : l.head, tail: i < x.length - 1 || b < G.lineLen(l.pts) - 1 ? 0 : l.tail, ...(l.clip ? { kind: c.kind, pts: c.pts, clip: c } : { kind: l.kind, pts: c.pts.map(p => p.slice(0, 2)) }) }));
+const cutL = (l, a, b) => { const c = G.cumLen(l), m = M.slice({ clips: [{ id: "x", kind: "line", pts: l }] }, Math.max(0, a), Math.min(c.at(-1), b)); return m[0].pts.map(p => p.slice(0, 2)); };
+// בגבול של החלק שזז: הקו החדש לא חוזר אחורה על הקו הישן
+function trimA(pre, la) { const o = pre.at(-1), z = retrace(o.pts, la, 15), Lo = G.lineLen(o.pts), Ln = G.lineLen(la); if (!z || Lo - z.s <= 5 || Ln - z.t <= 5) return [pre, la]; pre = [...pre.slice(0, -1), ...legCut(o, 0, Lo - z.s)]; la = cutL(la, z.t, Ln); la.unshift(pre.at(-1).pts.at(-1).slice(0, 2)); return [pre, la]; }
+function trimB(lb, post) { const o = post[0], z = retrace(lb, o.pts, 15), Lo = G.lineLen(o.pts), Ln = G.lineLen(lb); if (!z || Lo - z.t <= 5 || Ln - z.s <= 5) return [lb, post]; post = [...legCut(o, z.t, Lo), ...post.slice(1)]; lb = cutL(lb, 0, Ln - z.s); lb.push(post[0].pts[0].slice(0, 2)); return [lb, post]; }
+// קצות החלון הם לא נקודות של המשתמש: מאחדים אותם עם הקטע שלידם, או לפחות לא מציגים נקודה
+function weld(pre, mid, post, cutA, cutB) {
+  const fuse = (x, y) => ({ soft: x.soft, head: x.head, tail: y.tail, kind: x.kind, pts: [...x.pts, ...y.pts.slice(1)] }), same = (x, y) => !x.clip && !y.clip && x.kind === y.kind; pre = pre.slice(); mid = mid.slice(); post = post.slice();
+  if (cutA && pre.length && mid.length) { if (same(pre.at(-1), mid[0])) mid[0] = fuse(pre.pop(), mid[0]); else mid[0] = { ...mid[0], soft: true }; }
+  if (cutB && post.length && mid.length) { if (same(mid.at(-1), post[0])) mid[mid.length - 1] = fuse(mid.at(-1), post.shift()); else post[0] = { ...post[0], soft: true }; }
+  return [...pre, ...mid, ...post];
+}
 // כמה מהסוף של x חוזר על עצמו בהתחלה של y: הלוך וחזור מיותר. מחזיר כמה מטרים לחתוך מכל צד
 export function retrace(x, y, tol, max = 3000) {
   const cx = G.cumLen(x), cy = G.cumLen(y), Lx = cx.at(-1), Ly = cy.at(-1), lim = Math.min(Lx, max); let best = null, last = 0;
   for (let s = 4; s <= lim; s += 4) { const q = G.nearestOn(G.pointAt(x, cx, Lx - s), y, cy, 0, Math.min(Ly, s * 1.4 + 30)); if (q.dist > tol) { if (s - last > 12) break; continue; } last = s; best = { s, t: q.d }; }
   return best && best.s >= Math.max(8, tol * 2.2) && best.t >= best.s * .5 ? best : null;
 }
-// בקטע שכבר היה במסלול זזה רק הסביבה של האצבע, ולא כל הקטע מקצה לקצה
-function carve(h) {
-  const L = D.legs, R0 = p => G.clamp(mpp(p[1]) * 110, 120, 2500), cl = (l, a, b) => M.slice({ clips: [l.clip || { id: "x", kind: l.kind, pts: l.pts }] }, a, b), piece = (l, a, b) => legCut(l, a, b), own = l => l.clip || l.kind !== D.mode && l.kind !== "gap", mid = (l, a, b) => ({ kind: D.mode, pts: cl(l, a, b).flatMap(c => c.pts.map(p => p.slice(0, 2))) });
+// זזה רק הסביבה של האצבע, ככל שגוררים רחוק יותר היא גדלה. שאר המסלול נשאר בדיוק כמו שהיה
+function carve(h, reach = 0) {
+  const L = D.legs, R0 = p => Math.max(reach, G.clamp(mpp(p[1]) * 110, 120, 2500)), cl = (l, a, b) => M.slice({ clips: [l.clip || { id: "x", kind: l.kind, pts: l.pts }] }, a, b), piece = (l, a, b) => legCut(l, a, b), own = l => l.kind !== "gap" && (l.clip || l.kind !== "free" || D.mode !== "free"), mid = (l, a, b) => ({ kind: D.mode, pts: cl(l, a, b).flatMap(c => c.pts.map(p => p.slice(0, 2))) });
   if (h.leg != null) { const l = L[h.leg]; if (!own(l)) return { h, L }; const len = G.lineLen(l.pts), R = R0(l.pts[0]); let a = Math.max(0, h.d - R), b = Math.min(len, h.d + R); if (a < 15) a = 0; if (len - b < 15) b = len; const pre = a ? piece(l, 0, a) : [], post = b < len ? piece(l, b, len) : []; return { cutA: !!a, cutB: b < len, h: { leg: h.leg + pre.length, d: h.d - a }, L: [...L.slice(0, h.leg), ...pre, mid(l, a, b), ...post, ...L.slice(h.leg + 1)] }; }
   const A = L[h.node - 1], B = L[h.node], out = L.slice(0, Math.max(0, h.node - 1)); let node = h.node, cutA = false, cutB = false;
   if (A && own(A)) { const len = G.lineLen(A.pts), R = R0(A.pts[0]); if (len - R > 15) { cutA = true; const q = piece(A, 0, len - R); out.push(...q, mid(A, len - R, len)); node += q.length; } else out.push(mid(A, 0, len)); } else if (A) out.push(A);
@@ -203,26 +245,29 @@ async function drop({ h, L, cutA, cutB }, p) {
     let q = p, la, lb, far = false, ka = A?.kind, kb = B?.kind; const tr = l => l?.kind === "trail", drp = p;
     // גם במצב שטח: אם יש שביל בסביבה, הנקודה עוברת אליו ולא נשארת תלויה לידו
     if (A?.kind === "terrain" || B?.kind === "terrain") { const o = a || b, z = await trailLegs([p, o]).then(r => r[0][0], () => null); if (D !== d) return; if (z && G.hav(p, z) <= SNAP) p = q = z.slice(0, 2); }
-    if (tr(A) && tr(B)) { [la, lb] = await trailLegs([a, p, b]); q = la.at(-1); la = dockTo(la, a, q); lb = dockTo(lb, q, b); far = G.hav(p, q) > grip(p); if (far) toast(`אין שביל במקום ששחררתם. הקו עבר לשביל הקרוב, ${mt(G.hav(p, q))} משם`, { ms: 4500 }); }
+    if (tr(A) && tr(B)) { [la, lb] = await trailLegs([a, p, b]);
+      // הלוך וחזור על אותו שביל: מעדיפים להמשיך הלאה בשביל שאליו גררו, אם זה לא עיקוף גדול
+      if (G.hav(p, la.at(-1)) <= grip(p) && retrace(la, lb, 3)) { const T2 = await trailLegs([a, p, b], true).catch(() => null), ln = x => G.lineLen(x[0]) + G.lineLen(x[1]); if (T2 && ln(T2) < ln([la, lb]) * 1.3 + 150 && !retrace(T2[0], T2[1], 3)) [la, lb] = T2; }
+      q = la.at(-1); la = dockTo(la, a, q); lb = dockTo(lb, q, b); far = G.hav(p, q) > grip(p); if (far) toast(`אין שביל במקום ששחררתם. הקו עבר לשביל הקרוב, ${mt(G.hav(p, q))} משם`, { ms: 4500 }); }
     else {
       if (tr(A)) { [la] = await trailLegs([a, p]); q = la.at(-1); if (B) la = dockTo(la, a, q); else p = q; } if (tr(B)) { [lb] = await trailLegs([la ? q : p, b]); if (!A) p = lb[0].slice(0, 2); else { if (!la) q = lb[0]; lb = dockTo(lb, q, b); } }
       const go = async (l, x, y, end) => l.kind === "terrain" ? groundLeg(x, y, d).then(z => { if (end) ka = z.kind; else kb = z.kind; return z.pts; }) : l.kind === "free" ? pull(l.pts, end ? G.lineLen(l.pts) : 0, end ? y : x, Math.max(40, G.lineLen(l.pts) * .5)) : [x.slice(0, 2), y.slice(0, 2)];
       if (A && !la) la = await go(A, a, q, true); if (B && !lb) lb = await go(B, q, b, false);
     }
-    let pre = L.slice(0, Math.max(0, i)), post = L.slice(h.leg != null ? i + 1 : h.node + 1); const cutL = (l, a, b) => { const c = G.cumLen(l), m = M.slice({ clips: [{ id: "x", kind: "line", pts: l }] }, Math.max(0, a), Math.min(c.at(-1), b)); return m[0].pts.map(p => p.slice(0, 2)); }, onTr = l => l && (l.kind === "trail" || l.kind === "terrain");
+    let pre = L.slice(0, Math.max(0, i)), post = L.slice(h.leg != null ? i + 1 : h.node + 1); const onTr = l => l && (l.kind === "trail" || l.kind === "terrain");
     if (la && lb && onTr(A) && onTr(B)) { const z = retrace(la, lb, tr(A) && tr(B) ? 3 : 12), snapped = !(tr(A) && tr(B)) && G.hav(drp, p) > 1; if (z && (far || snapped || z.s < 60)) { const Ln = G.lineLen(la), Lm = G.lineLen(lb); if (Ln - z.s > 5 && Lm - z.t > 5) { la = cutL(la, 0, Ln - z.s); lb = cutL(lb, z.t, Lm); q = la.at(-1); lb[0] = q; } } }
-    // בגבול של החלק שזז: הקו החדש לא חוזר אחורה על הקו הישן
-    if (cutA && la && pre.length) { const o = pre.at(-1), z = retrace(o.pts, la, 15), Lo = G.lineLen(o.pts), Ln = G.lineLen(la); if (z && Lo - z.s > 5 && Ln - z.t > 5) { pre = [...pre.slice(0, -1), ...legCut(o, 0, Lo - z.s)]; la = cutL(la, z.t, Ln); la.unshift(pre.at(-1).pts.at(-1).slice(0, 2)); } }
-    if (cutB && lb && post.length) { const o = post[0], z = retrace(lb, o.pts, 15), Lo = G.lineLen(o.pts), Ln = G.lineLen(lb); if (z && Lo - z.t > 5 && Ln - z.s > 5) { post = [...legCut(o, z.t, Lo), ...post.slice(1)]; lb = cutL(lb, 0, Ln - z.s); lb.push(post[0].pts[0].slice(0, 2)); } }
-    const mid = []; if (la) mid.push(...(tr(A) && !B ? await trailLegsOf(la, a, p, d) : [{ kind: ka, pts: la }])); if (lb) mid.push(...(tr(B) && !A ? await trailLegsOf(lb, p, b, d) : [{ kind: kb, pts: lb }])); if (D !== d) return; if (mid.length && h.node === 0) q = mid[0].pts[0]; set([...pre, ...mid, ...post], h.node === 0 ? q : start);
+    if (cutA && la && pre.length) [pre, la] = trimA(pre, la); if (cutB && lb && post.length) [lb, post] = trimB(lb, post);
+    const mid = []; if (la) mid.push(...(tr(A) && !B ? await trailLegsOf(la, a, p, d) : [{ kind: ka, pts: la }])); if (lb) mid.push(...(tr(B) && !A ? await trailLegsOf(lb, p, b, d) : [{ kind: kb, pts: lb }])); if (D !== d) return; if (mid.length && h.node === 0) q = mid[0].pts[0];
+    if (A && B && la && lb && mid.length > 1) { mid[0].tail = G.lineLen(la); mid[mid.length - 1].head = G.lineLen(lb); }
+    set(weld(pre, mid, post, cutA, cutB), h.node === 0 ? q : start);
   } catch (e) { if (D === d) toast(esc(e.message) + ". הקו לא הוזז", { err: true }); }
   if (D === d) { d.busy = 0; render(); }
 }
 // אצבע אחת: ציור במצב חופשי, או לחיצה ארוכה שתופסת את הקו. שתי אצבעות תמיד מזיזות את המפה
 export function bindFree(el) {
   let s = null, g = null, tm = 0; const ids = new Set(), ll = e => { const r = el.getBoundingClientRect(), q = S.map.unproject([e.clientX - r.left, e.clientY - r.top]); return [q.lng, q.lat]; };
-  const show = p => { g.c ||= carve(g.h); const { h, L } = g.c, [a, b] = around(h, L), c = dcol(), cut = h.leg != null ? [h.leg] : [h.node - 1, h.node]; setSrc("draft", fc(L.filter((l, i) => l.kind !== "gap" && !cut.includes(i)).map(l => ls(l.pts, { c })))); setSrc("alts", fc([...cut.map(i => L[i]).filter(Boolean).map(l => ls(l.pts, { c: "#9ca3af", on: false, dash: false })), ...[a, b].filter(Boolean).map(q => ls([q, p], { c: "#b3195a", on: false, dash: true }))])); if (!g.m) { const e = document.createElement("div"); e.className = "grabm"; g.m = mark(p, e); } g.m.setLngLat(p); };
-  const grab = () => { s = null; g.on = true; D.stroke = Date.now(); S.map.dragPan.disable(); try { navigator.vibrate?.(14); } catch {} show(g.p); }, cancel = () => { clearTimeout(tm); s = null; if (g) { g = null; if (D) render(); } };
+  const show = p => { const need = G.hav(g.p0 ||= g.p, p) * 1.6; if (!g.c || need > g.R) { g.R = need * 1.3; g.c = carve(g.h, g.R); } const { h, L } = g.c, [a, b] = around(h, L), c = dcol(), cut = h.leg != null ? [h.leg] : [h.node - 1, h.node]; setSrc("draft", fc(L.filter((l, i) => l.kind !== "gap" && !cut.includes(i)).map(l => ls(l.pts, { c })))); setSrc("alts", fc([...cut.map(i => L[i]).filter(Boolean).map(l => ls(l.pts, { c: "#9ca3af", on: false, dash: false })), ...[a, b].filter(Boolean).map(q => ls([q, p], { c: "#b3195a", on: false, dash: true }))])); if (!g.m) { const e = document.createElement("div"); e.className = "grabm"; g.m = mark(p, e); } g.m.setLngLat(p); };
+  const grab = () => { s = null; g.on = true; if (picked() != null) { D.pick = null; render(); } D.stroke = Date.now(); S.map.dragPan.disable(); try { navigator.vibrate?.(14); } catch {} show(g.p); }, cancel = () => { clearTimeout(tm); s = null; if (g) { g = null; if (D) render(); } };
   el.addEventListener("pointerdown", e => {
     ids.add(e.pointerId); if (S.mode !== "draw" || !D) return; if (ids.size > 1) { cancel(); S.map.dragPan.enable(); if (D.mode === "free") render(); return; } if (D.busy || e.button || e.target.closest(".maplibregl-marker")) return; const p = ll(e), h = hitLine(p, e.pointerType === "mouse" ? 11 : 24);
     if (h) { g = { h, p, x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse" }; if (g.mouse) { S.map.dragPan.disable(); return; } tm = setTimeout(() => g && D && grab(), 330); }

@@ -64,7 +64,7 @@ export function intro({ open, demo, done }) {
     put2(i); if (F[i][0]) await Promise.race([q("in-img").decode?.().catch(() => {}), W(400)]); if (me !== run || dead) return;
     for (const p of parts()) { p.getAnimations().forEach(a => a.cancel()); if (!reduce) p.animate([{ opacity: 0, transform: `translateX(${-d * 16}px)` }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.7,.2,1)" }); }
   };
-  put2(0); warmUp(() => { const s = q("in-st"); if (!s || dead) return; s.innerHTML = warm.ready ? warm.bad ? "חלק מהמפה עוד לא נטען. אפשר להתחיל, והיא תושלם" : `${ic("check")}המפה מוכנה` : `<span class="spin"></span> המפה נטענת בינתיים, <span class="n">${warm.n}/${warm.of}</span>`; });
+  put2(0); warmUp(() => {});
   const bye = () => { if (dead) return; dead = true; cancelAnimationFrame(raf); localStorage.setItem("tf_seen2", 1); el.classList.add("bye"); removeEventListener("keydown", key); setTimeout(() => { el.hidden = true; el.innerHTML = ""; done?.(); }, reduce ? 0 : 300); }; S.closeIntro = bye;
   const key = e => { if (e.key === "ArrowLeft") go(pos + 1); else if (e.key === "ArrowRight") go(pos - 1); else if (e.key === "Escape") bye(); }; addEventListener("keydown", key);
   q("in-x").onclick = bye; q("in-n").onclick = () => go(pos + 1); q("in-p").onclick = () => go(pos - 1); q("in-dots").onclick = e => { const b = e.target.closest("button"); if (b) go(+b.dataset.i); };

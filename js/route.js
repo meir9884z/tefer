@@ -33,9 +33,9 @@ export async function trailRoutes(stops, alternates = 2, raw = false) {
   return out;
 }
 // כמה קטעים בבקשה אחת, כל אחד בנפרד. כך הנקודה שביניהם נופלת על אותו מקום בשביל משני הצדדים
-export async function trailLegs(stops) {
+export async function trailLegs(stops, through = false) {
   if (navigator.onLine === false) throw new RouteError("אין חיבור לרשת, ולכן אי אפשר לחפש שבילים");
-  try { const j = await post("route", { ...PED, locations: stops.map(p => ({ lat: p[1], lon: p[0] })) }), L = j.trip.legs.map(l => dec6(l.shape)); if (L.length === stops.length - 1 && L.every(l => l.length)) return L; } catch {}
+  try { const j = await post("route", { ...PED, locations: stops.map((p, i) => ({ lat: p[1], lon: p[0], type: through && i && i < stops.length - 1 ? "break_through" : "break" })) }), L = j.trip.legs.map(l => dec6(l.shape)); if (L.length === stops.length - 1 && L.every(l => l.length)) return L; } catch {}
   return Promise.all(stops.slice(1).map((p, i) => trailRoutes([stops[i], p], 0, true).then(r => r[0].raw)));
 }
 // לכל נקודה בהקלטה: איפה היא על שביל. השירות מחזיר את ההתאמה גם כשהיא מורכבת מכמה חלקים נפרדים
