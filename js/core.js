@@ -191,7 +191,7 @@ function liveStats(headOnly) {
   }
   const s = stats(f, a, b), more = $("pb").querySelector(".more"), N = 200; let mg = 0; if (more && s.ele) for (let i = 0; i <= N; i++) mg = Math.max(mg, Math.abs(G.gradeAt(f.cum, e, G.lowerIdx(f.cum, a + (b - a) * i / N))));
   if (more) more.innerHTML = [["peak", "נקודה גבוהה", s.max == null ? "—" : `${n(Math.round(s.max))} מ׳`], ["low", "נקודה נמוכה", s.min == null ? "—" : `${n(Math.round(s.min))} מ׳`], ["slope", "שיפוע מרבי", s.ele ? n(Math.round(mg) + "%") : "—"]].map(([i, l, x]) => `<div><small>${ic(i)}${l}</small><b>${x}</b></div>`).join("");
-  el.innerHTML = `<b>${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${s.ele ? `<span>${n("↑" + Math.round(s.up))}</span><span>${n("↓" + Math.round(s.down))}</span>` : "<span>משלים גבהים…</span>"}<span>כ־${hm(s.h)} שע׳</span></span>`;
+  el.innerHTML = `<b>${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${s.ele ? `<span>${n("↑" + Math.round(s.up))}</span><span>${n("↓" + Math.round(s.down))}</span>` : ""}<span>כ־${hm(s.h)} שע׳</span></span>`;
 }
 const tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
 let toolKey = "";
@@ -225,7 +225,7 @@ S.sheet = sheet($("panel"), $("ph"), [$("tl-wrap"), $("pb")], $("tl"), () => { d
 
 // ---------- מה מלמדים, לפי הסדר ----------
 const phone = () => innerWidth < 900 && matchMedia("(pointer: coarse)").matches, editing = () => S.mode === "edit" && !!T() && S.sheet.get() !== "fold";
-lesson({ k: "trim", text: "גוררים את הקצה הצהוב כדי לקצר", when: () => editing() && !S.sel && S.pick == null, run: () => hopValue(v => { tl.hop = v; tl.draw(); }) });
+lesson({ k: "trim", text: "מושכים את קצה הגרף פנימה כדי לקצר", when: () => editing() && !S.sel && S.pick == null, run: () => hopValue(v => { tl.hop = v; tl.draw(); }) });
 lesson({ k: "hands", text: "אפשר לגרור את א ו־ב גם על המפה", when: () => editing() && !!S.sel && !!pool.a, run: () => hop([pool.a, pool.b].map(m => m?.getElement()), "translate(0,-16px)", { pseudoElement: "::after" }) });
 lesson({ k: "fine", text: "לדיוק עדין: גוררים, ותוך כדי מרימים את האצבע", when: () => editing() && !!S.sel, run() { const r = $("tl").getBoundingClientRect(), d = document.createElement("div"); d.className = "finger"; d.style.left = r.left + tl.x(tl.a) - 22 + "px"; d.style.top = r.top + r.height / 2 - 15 + "px"; document.body.append(d); const u = hop(d, "translate(14px,-92px)"); return () => { u(); d.remove(); }; } });
 lesson({ k: "clip", text: "מחזיקים קטע וגוררים כדי לשנות את הסדר", when: () => S.mode === "clips", run: () => hop($("pb").querySelector(".clip"), "translate(30px,-7px) scale(1.05)") });

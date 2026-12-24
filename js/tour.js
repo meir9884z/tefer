@@ -9,7 +9,7 @@ const START = [
   { t: "רוצים לראות איך עורכים?", x: "נפתח מסלול לדוגמה ונראה עליו את הכלים.", at: () => tool("demo"), art: 1, next: "להדגמה", skip: "סיום", then: () => S.tour(true) },
 ];
 const EDIT = [
-  { t: "כל המסלול, בגרף אחד", x: "גוררים את הקצה הצהוב פנימה, והמסלול מתקצר.", at: () => $("tl-wrap"), run(ov) {
+  { t: "כל המסלול, בגרף אחד", x: "מושכים את קצה הגרף פנימה, והמסלול מתקצר.", at: () => $("tl-wrap"), run(ov) {
     const h = finger(ov); return loop(3200, u => { const v = wave(u), r = $("tl").getBoundingClientRect(); tl.hop = v; tl.draw(); h(r.left + tl.x(tl.a) + v * Math.min(46, tl.span * .16) - 4, r.top + r.height * .5, v > .02); }, () => { tl.hop = 0; tl.draw(); }); } },
   { t: "כאן עורכים את הקו", x: "לחיצה ארוכה על הקו וגרירה מעבירות אותו לשביל אחר.", at: () => tool("draw"), art: 1 },
   { t: "עוד כלים מחכים בצד", x: "פיצול, חיבור מסלולים, קיצור אורך ועוד. גוללים הצידה.", at: () => $("pb").querySelector(".tools"), run() {

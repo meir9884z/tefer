@@ -19,7 +19,7 @@ export async function importFiles(files) {
     if (first && p.name === "פרויקט חדש") p = { ...p, name: got[0].name }; p = { ...p, active: got[0].id }; if (S.mode !== "edit") closeMode(); commit(p, "פתיחת קובץ", { head: 0 }); if (then) setTimeout(() => { if (S.mode === "edit") { hideToast(); setMode(then); } }, 0); DB.addVersion(p, "נפתח: " + got[0].name).catch(() => {});
     const go = () => fit(got.map(t => M.flat(t).pts)); S.ready ? go() : S.onReady = go;
   }
-  if (bad.length) toast(bad.join("<br>"), { err: true }); else if (note) toast(esc(note), { ms: 9000 }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else toast("גררו את הקצוות הצהובים שבגרף כדי לקצר, או הקישו על המסלול במפה", { ms: 6500 });
+  if (bad.length) toast(bad.join("<br>"), { err: true }); else if (note) toast(esc(note), { ms: 9000 }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else hideToast();
 }
 $("file").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; await importFiles(f); };
 let after = null; const pick = then => { after = typeof then === "string" ? then : null; $("file").click(); };
@@ -98,10 +98,10 @@ async function topo() {
   if (tpBusy || S.mode !== "edit") return; const t = P().tracks.find(t => t.clips.some(c => needsEle(c.pts) && !(Date.now() - (tpFail.get(c.pts) || 0) < 45000))); if (!t) return; tpBusy = true; const L = t.clips.filter(c => needsEle(c.pts)), done = new Map(); let bad = 0;
   for (const c of L) try { const p = await completeEle(c.pts, elevations); if (needsEle(p)) tpFail.set(p, Infinity); done.set(c.pts, p); } catch { bad++; tpFail.set(c.pts, Date.now()); }
   while (S.mode !== "edit") await new Promise(r => setTimeout(r, 400)); tpBusy = false;
-  const now = P().tracks.find(x => x.id === t.id); if (now && done.size) { const len = M.flat(now).len, x = { ...now, dem: true, clips: now.clips.map(c => done.has(c.pts) ? { ...c, pts: done.get(c.pts) } : c) }; quiet({ ...P(), tracks: P().tracks.map(y => y.id === x.id ? x : y) }); const k = M.flat(x).len / (len || 1); if (x.id === P().active) { S.head *= k; if (S.sel) S.sel = { a: S.sel.a * k, b: S.sel.b * k }; } render(); if (!tpTold.has(t.id) && !t.srcs?.some(k => P().sources[k]?.format === "GPS")) { tpTold.add(t.id); const s = stats(M.flat(x)); if (s.ele && x.id === P().active) toast(`לא היו גבהים בקובץ. השלמנו לפי הטופוגרפיה: ${n("↑" + Math.round(s.up))} ${n("↓" + Math.round(s.down))} מ׳`, { ms: 8000 }); } }
-  else if (bad) { if (!tpTold.has("off")) { tpTold.add("off"); toast("הגבהים לא נטענו. ננסה שוב כשתהיה קליטה", { ms: 7000 }); } setTimeout(topo, 50000); }
+  const now = P().tracks.find(x => x.id === t.id); if (now && done.size) { const len = M.flat(now).len, x = { ...now, dem: true, clips: now.clips.map(c => done.has(c.pts) ? { ...c, pts: done.get(c.pts) } : c) }; quiet({ ...P(), tracks: P().tracks.map(y => y.id === x.id ? x : y) }); const k = M.flat(x).len / (len || 1); if (x.id === P().active) { S.head *= k; if (S.sel) S.sel = { a: S.sel.a * k, b: S.sel.b * k }; } render(); }
+  else if (bad) setTimeout(topo, 50000);
 }
-const tpTold = new Set(); addEventListener("online", () => { tpTold.delete("off"); setTimeout(() => { for (const t of P().tracks) for (const c of t.clips) if (tpFail.get(c.pts) !== Infinity) tpFail.delete(c.pts); topo(); }, 1500); });
+addEventListener("online", () => { setTimeout(() => { for (const t of P().tracks) for (const c of t.clips) if (tpFail.get(c.pts) !== Infinity) tpFail.delete(c.pts); topo(); }, 1500); });
 
 // ---------- חיפוש ----------
 const q = $("q"), res = $("results"); let hits = [], shortL = null, back = false;

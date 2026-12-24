@@ -272,4 +272,4 @@ body:is([data-mode="menu"], [data-mode="off"], [data-mode="export"], [data-mode=
 .str input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -8px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 0 0 1px rgba(17,24,39,.08), 0 2px 7px rgba(17,24,39,.32); }
 .str input::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 10%, #fff), var(--c)); } .str input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 7px rgba(17,24,39,.32); }
 .str span { white-space: nowrap; }
-@media (max-width: 899px) { body:has(#fade:not([hidden])) .sheet-tip { display: none; } }
+@media (max-width: 899px) { body:has(#fade:not([hidden])) .sheet-tip { display: none; } body:has(#fade:not([hidden])) .hint { bottom: calc(var(--fade-h, 18.75rem) + var(--edge) + 0.625rem + env(safe-area-inset-bottom)); } }
