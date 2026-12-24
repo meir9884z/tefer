@@ -15,7 +15,7 @@ const F = [
 ];
 // שלוש הדגמות שזזות, אחת אחרי השנייה: אצבע שמראה בדיוק מה עושים ומה קורה בעקבות זה
 const TIPS = [["מקצרים מסלול", "גוררים את הקצה הצהוב פנימה"], ["מעבירים לשביל אחר", "לוחצים על הקו לחיצה ארוכה, וגוררים"], ["רואים יותר מפה", "מושכים את החלונית למטה"]];
-const HAND = '<g class="hand"><circle r="9" fill="#c2185b" opacity="0"/><path transform="translate(-9 -2.5) scale(1.15)" d="M6 14V4a2 2 0 0 1 4 0v5a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L6 14Z" fill="#fff" stroke="#111827" stroke-width="1.5" stroke-linejoin="round"/></g>';
+export const HAND = '<g class="hand"><circle r="9" fill="#c2185b" opacity="0"/><path transform="translate(-9 -2.5) scale(1.15)" d="M6 14V4a2 2 0 0 1 4 0v5a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L6 14Z" fill="#fff" stroke="#111827" stroke-width="1.5" stroke-linejoin="round"/></g>';
 const HL = '<g fill="none" stroke="#cbb58c" opacity=".6"><ellipse cx="34" cy="24" rx="26" ry="15"/><ellipse cx="34" cy="24" rx="16" ry="8"/><ellipse cx="104" cy="58" rx="30" ry="17"/><ellipse cx="104" cy="58" rx="18" ry="9"/></g>';
 const TR = "M12 40C28 38 28 14 48 18S70 42 88 30 106 12 120 14", GP = "12,70 22,66 32,67 42,59 52,61 62,55 72,60 82,57 92,64 102,62 112,68 120,66";
 const DEMO = [
@@ -23,6 +23,16 @@ const DEMO = [
   `${HL}<path d="M12 62Q46 -8 120 34" fill="none" stroke="#0b6bcb" stroke-width="2.5"/><path d="M12 62Q80 104 120 34" fill="none" stroke="#15803d" stroke-width="2.5"/><path data-k="w" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path data-k="ln" fill="none" stroke="#c2185b" stroke-width="4.5" stroke-linecap="round"/><circle cx="12" cy="62" r="4.5" fill="#15803d" stroke="#fff" stroke-width="2"/><circle cx="120" cy="34" r="4.5" fill="#b91c1c" stroke="#fff" stroke-width="2"/>`,
   `${HL}<path d="M14 30C34 10 46 46 66 34S96 10 118 26" fill="none" stroke="#c2185b" stroke-width="4" stroke-linecap="round"/><path d="M14 72C40 58 60 76 84 62S108 58 122 68" fill="none" stroke="#0b6bcb" stroke-width="3" stroke-linecap="round"/><g data-k="pn"><rect x="4" y="0" width="124" height="90" rx="10" fill="#fff" stroke="#e5e7eb"/><rect x="55" y="5" width="22" height="3.5" rx="1.75" fill="#9ca3af"/><rect x="84" y="15" width="34" height="6" rx="3" fill="#111827"/><rect x="14" y="14" width="26" height="9" rx="4.5" fill="#c2185b"/><rect x="14" y="30" width="104" height="13" rx="4" fill="#f3e0e8"/></g>`,
 ];
+
+const ease = t => t < 0 ? 0 : t > 1 ? 1 : t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, cu = (t, a, b) => ease((t - a) / (b - a)), mix = (x, y, k) => x + (y - x) * k;
+function pose(el, n, t) {                     // t בשניות בתוך ההדגמה. עד 0.5 האצבע מגיעה, 0.5–0.9 לחיצה, 0.9–2 גרירה, ואז שחרור
+    const g = i => el.querySelector(`[data-k=${i}]`), k = cu(t, .9, 2) * (1 - cu(t, 2.7, 3)); let x, y;
+    if (n === 0) { x = mix(122, 80, k); y = 66; g("tr").setAttribute("stroke-dasharray", `${mix(100, 62, k)} 200`); g("hb").setAttribute("x", x - 3); g("fr").setAttribute("width", x - 12); g("cl").setAttribute("width", x - 12); }
+    if (n === 1) { const cx = mix(80, 46, k), cy = mix(104, -8, k), d = `M12 62Q${cx} ${cy} 120 34`; g("ln").setAttribute("d", d); g("w").setAttribute("d", d); x = 33 + cx / 2; y = 24 + cy / 2; }
+    if (n === 2) { const v = mix(36, 62, k); g("pn").setAttribute("transform", `translate(0 ${v})`); x = 66; y = v + 7; }
+    const h = el.querySelector(".hand"), on = cu(t, .05, .4) * (1 - cu(t, 2.15, 2.45)), c = h.firstChild, pr = cu(t, .45, .75) * (1 - cu(t, 2, 2.15)); h.setAttribute("transform", `translate(${x} ${y + (1 - on) * 10})`); h.style.opacity = on; c.setAttribute("opacity", pr * .35); c.setAttribute("r", 4 + pr * 7);
+}
+export const demoArt = { svg: i => DEMO[i] + HAND, pose };
 
 // ---------- טעינה ברקע ----------
 const warm = { n: 0, of: 0, ready: false, run: null }, W = ms => new Promise(r => setTimeout(r, ms));
@@ -56,7 +66,7 @@ export function intro({ open, demo, done }) {
     q("i-ha").setAttribute("transform", `translate(${xa})`); q("i-hb").setAttribute("transform", `translate(${xb})`); for (const [i, v] of [["i-da", a], ["i-db", b]]) { const p = pa.getPointAtLength(v * L); q(i).setAttribute("cx", p.x); q(i).setAttribute("cy", p.y); }
     q("i-bg").style.opacity = Math.min(1, join * 2.5); q("i-bg").setAttribute("transform", `translate(${(1 - Math.min(1, join * 2.5)) * 46} ${(1 - Math.min(1, join * 2.5)) * -22})`); const s = Math.max(0, Math.min(1, (join - .45) / .45)); ps.style.opacity = s > 0 ? 1 : 0; ps.setAttribute("stroke-dasharray", `${s * SL} ${SL}`);
   };
-  const ease = t => t < 0 ? 0 : t > 1 ? 1 : t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, t0 = performance.now(), cap = q("i-cap");
+  const t0 = performance.now(), cap = q("i-cap");
   const loop = now => { if (touched || dead || pos) return; const t = (now - t0) / 1000 % 9.5, k = ease((t - .7) / 1.3) - ease((t - 3.1) / 1), j = ease((t - 4.1) / 2.2) * (1 - ease((t - 8.7) / .6)); a = .26 * k; b = 1 - .2 * (ease((t - 1.3) / 1.2) - ease((t - 3.1) / 1)); cap.textContent = t < 3.5 ? "חותכים" : t < 6.8 ? "מחברים" : "ומשתפים בחזרה"; put(j); raf = requestAnimationFrame(loop); };
   if (reduce) { a = .2; b = 1; put(1); cap.textContent = "חותכים ומחברים"; } else { put(); raf = requestAnimationFrame(loop); }
   const svg = el.querySelector("svg"); for (const [id, k] of [["i-ha", "a"], ["i-hb", "b"]]) { const g = q(id); let d = false; g.addEventListener("pointerdown", e => { d = touched = true; g.setPointerCapture(e.pointerId); cap.textContent = "ככה חותכים"; put(); }); g.addEventListener("pointermove", e => { if (!d) return; const r = svg.getScreenCTM().inverse(), v = (new DOMPoint(e.clientX, e.clientY).matrixTransform(r).x - x0) / (x1 - x0); if (k === "a") a = Math.max(0, Math.min(b - .08, v)); else b = Math.min(1, Math.max(a + .08, v)); put(); }); g.addEventListener("pointerup", () => d = false); g.addEventListener("pointercancel", () => d = false); }
@@ -65,18 +75,11 @@ export function intro({ open, demo, done }) {
     pos = i; const [img, t, x] = F[i], end = i === F.length - 1; el.querySelector(".stage").hidden = img !== ""; q("in-img").hidden = !img; q("in-tips").hidden = img !== null; if (img) { q("in-img").src = `img/intro/${img}.jpg`; q("in-img").alt = "צילום מסך: " + t; }
     q("in-ttl").textContent = t; q("in-txt").textContent = x; el.querySelectorAll("#in-dots button").forEach((b, j) => j === i ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current")); q("in-p").hidden = !i || end; q("in-n").hidden = end; q("in-o").hidden = q("in-d").hidden = !end;
     cancelAnimationFrame(raf); if (!i && !touched && !reduce && !dead) raf = requestAnimationFrame(loop);
-    q("in-x").style.visibility = end ? "hidden" : ""; q("in-go").style.visibility = end ? "" : "hidden"; cancelAnimationFrame(tipRaf); tips.t0 = 0; if (end) reduce ? li.forEach((e, i) => pose(i, 1.7)) : tipRaf = requestAnimationFrame(tips);
+    q("in-x").style.visibility = end ? "hidden" : ""; q("in-go").style.visibility = end ? "" : "hidden"; cancelAnimationFrame(tipRaf); tips.t0 = 0; if (end) reduce ? li.forEach((e, i) => pose(e, i, 1.7)) : tipRaf = requestAnimationFrame(tips);
   };
   // ---- שלוש ההדגמות: כל אחת 3 שניות, בזו אחר זו
-  const li = [...el.querySelectorAll("#in-tips li")], cu = (t, a, b) => ease((t - a) / (b - a)), mix = (x, y, k) => x + (y - x) * k; let tipRaf = 0;
-  const pose = (n, t) => {                     // t בשניות בתוך ההדגמה. עד 0.5 האצבע מגיעה, 0.5–0.9 לחיצה, 0.9–2 גרירה, ואז שחרור
-    const g = i => li[n].querySelector(`[data-k=${i}]`), k = cu(t, .9, 2) * (1 - cu(t, 2.7, 3)); let x, y;
-    if (n === 0) { x = mix(122, 80, k); y = 66; g("tr").setAttribute("stroke-dasharray", `${mix(100, 62, k)} 200`); g("hb").setAttribute("x", x - 3); g("fr").setAttribute("width", x - 12); g("cl").setAttribute("width", x - 12); }
-    if (n === 1) { const cx = mix(80, 46, k), cy = mix(104, -8, k), d = `M12 62Q${cx} ${cy} 120 34`; g("ln").setAttribute("d", d); g("w").setAttribute("d", d); x = 33 + cx / 2; y = 24 + cy / 2; }
-    if (n === 2) { const v = mix(36, 62, k); g("pn").setAttribute("transform", `translate(0 ${v})`); x = 66; y = v + 7; }
-    const h = li[n].querySelector(".hand"), on = cu(t, .05, .4) * (1 - cu(t, 2.15, 2.45)), c = h.firstChild, pr = cu(t, .45, .75) * (1 - cu(t, 2, 2.15)); h.setAttribute("transform", `translate(${x} ${y + (1 - on) * 10})`); h.style.opacity = on; c.setAttribute("opacity", pr * .35); c.setAttribute("r", 4 + pr * 7);
-  };
-  const tips = now => { if (dead || F[pos][0] !== null) return; tips.t0 ||= now; const t = (now - tips.t0) / 1000 % 9, n = Math.floor(t / 3); li.forEach((e, i) => { e.classList.toggle("on", i === n); pose(i, i === n ? t % 3 : 0); }); tipRaf = requestAnimationFrame(tips); };
+  const li = [...el.querySelectorAll("#in-tips li")]; let tipRaf = 0;
+  const tips = now => { if (dead || F[pos][0] !== null) return; tips.t0 ||= now; const t = (now - tips.t0) / 1000 % 9, n = Math.floor(t / 3); li.forEach((e, i) => { e.classList.toggle("on", i === n); pose(e, i, i === n ? t % 3 : 0); }); tipRaf = requestAnimationFrame(tips); };
   const parts = () => [q("in-ph"), q("in-w")];
   const go = async i => {                      // החלון הישן זז קצת הצידה ונמוג, והחדש נכנס מהצד השני
     if (i < 0 || i >= F.length || i === pos) return; const d = i > pos ? 1 : -1, me = ++run;
