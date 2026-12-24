@@ -12,8 +12,8 @@ let C = null, token = 0;
 const COL = { line: "#111827", trail: "#0b6bcb", gentle: "#15803d", direct: "#ea580c", other: "#7c3aed" };
 modes.connect = {
   gap(g) { const t = T(), k = g.clip, X = { ...t, clips: t.clips.slice(0, k) }, Y = { ...t, clips: t.clips.slice(k) }; link({ X, Y, x: M.flat(X).len, y: 0, title: "חיבור לפי שבילים" }, (E, c) => commit(withTrack(M.setClips(t, [...E.a, c, ...E.b])), "חיבור פער", { msg: "החלקים חוברו" })); },
-  enter(o) { C = { vias: [], past: [], next: [], opts: [], on: null, others: [], ...o }; if (C.ends) S.hideEdit = true; if (C.aim) { fit([M.flat(T()).pts]); return void S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); } compute(); if (C.to) fit([[C.from, C.to]], 15); else fit([[C.from, C.from]], 14); S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); },
-  leave() { token++; if (C.aim) S.map.setPaintProperty("ghost-l", "line-opacity", .5); S.map.off("dragstart", C.stop); S.hideEdit = false; C = S.refit = null; },
+  enter(o) { C = { vias: [], past: [], next: [], opts: [], on: null, others: [], ...o }; if (C.ends) S.hideEdit = true; if (C.aim) { return void S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); } compute(); if (C.to) fit([[C.from, C.to]], 15); else fit([[C.from, C.from]], 14); S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); },
+  leave() { token++; S.map.off("dragstart", C.stop); S.hideEdit = false; C = S.refit = null; },
   html() {
     if (C.aim) return exitHtml();
     const o = C.opts.find(x => x.key === C.on && x.st === "ok"), ter = C.opts.some(x => x.kind === "terrain" && x.st === "ok");
@@ -21,18 +21,20 @@ modes.connect = {
       ${C.to ? `<p class="note">${C.vias.length ? `${n(C.vias.length)} נקודות מעבר. גררו אותן כדי לשנות, הקשה מסירה.` : C.ends ? "אפשר לגרור את ״מכאן״ ו״לכאן״ לאורך המסלול, או להקיש על המפה כדי לעבור במקום מסוים." : "רוצים לעבור במקום מסוים? הקישו עליו במפה."}</p>` : ""}${ter ? `<p class="note">ניתוח השטח מבוסס על מודל גובה ברזולוציה של כ־30 מ׳ ועל מצוקים, מים ומבנים ממופים. מצוק קטן, גדר או סבך לא יופיעו בו.${C.q?.miss ? " חלק ממפת השבילים לא נטען." : ""}</p>` : ""}` };
   },
   draw() {
-    if (C.aim) { const f = C.f; S.map.setPaintProperty("ghost-l", "line-opacity", 1); setSrc("ghost", fc(C.from && C.d < f.len - 1 ? sub(f, C.d, f.len).map(l => ls(l, { c: "#ffffff" })) : [])); if (!C.from) return; }
-    setSrc("spots", fc([ptf(C.from, { c: C.aim ? "#b91c1c" : "#15803d" }), ...(C.to ? [ptf(C.to, { c: "#b91c1c" })] : [])]));
+    if (!C.from) return;
+    setSrc("spots", fc([ptf(C.from, { c: "#15803d" }), ...(C.to ? [ptf(C.to, { c: "#b91c1c" })] : [])]));
     setSrc("alts", fc(C.opts.filter(o => o.st === "ok").sort((a, b) => (a.key === C.on) - (b.key === C.on)).map(o => ls(o.line, { c: o.c, on: o.key === C.on, dash: o.kind === "terrain", key: o.key }))));
     overlay.forEach(m => m.remove()); overlay.length = 0;
     if (C.ends) { const c = C; pair(c.ends, (w, d, q) => { token++; Object.assign(c.ends, q); c.from = q.from; c.to = q.to; setSrc("alts", fc([])); }, () => { c.sub = `${km(c.ends.gap)} בקו אווירי`; c.touched = false; compute(); }); }
     C.vias.forEach((v, i) => { const el = document.createElement("div"); el.className = "via"; const m = mark(v, el, { draggable: true }); el.onclick = e => { e.stopPropagation(); vias(C.vias.filter((_, j) => j !== i)); }; m.on("dragend", () => { const l = m.getLngLat(); vias(C.vias.map((v, j) => j === i ? [l.lng, l.lat] : v)); }); });
   },
-  tap(ll, pt) { const h = S.map.queryRenderedFeatures([[pt.x - 9, pt.y - 9], [pt.x + 9, pt.y + 9]], { layers: ["alts-l", "alts-d"] })[0]; if (h && h.properties.key !== C.on) { C.on = h.properties.key; C.touched = true; return render(); } if (C.aim) return exitAt([ll.lng, ll.lat]); if (C.to && C.vias.length < 8) vias([...C.vias, [ll.lng, ll.lat]]); },
+  tap(ll, pt) { const h = S.map.queryRenderedFeatures([[pt.x - 9, pt.y - 9], [pt.x + 9, pt.y + 9]], { layers: ["alts-l", "alts-d"] })[0]; if (h && h.properties.key !== C.on) { C.on = h.properties.key; C.touched = true; return render(); } if (C.aim) return exitFrom([ll.lng, ll.lat], false); if (C.to && C.vias.length < 8) vias([...C.vias, [ll.lng, ll.lat]]); },
   undo() { if (C.past.length) { C.next.push(C.vias); C.vias = C.past.pop(); compute(); } }, redo() { if (C.next.length) { C.past.push(C.vias); C.vias = C.next.pop(); compute(); } },
   acts: {
+    async me() { const c = C; if (c.busy) return; c.busy = true; render(); try { const p = await locate(); if (C === c) exitFrom(p, true); } catch (e) { if (C === c) { c.busy = false; render(); toast(e.message + ". אפשר גם ללחוץ על המפה", { err: true }); } } },
+    send() { const p = C.from; setMode("dest", { p: [p[0], p[1]] }); },
     pick(e) { const o = C.opts.find(x => x.key === e.dataset.key); if (o?.st === "ok") { C.on = o.key; C.touched = true; render(); } },
-    async ok(e) { const o = C.opts.find(x => x.key === C.on); if (C.here) return C.done(null); if (!o) return; e.disabled = true; e.innerHTML = spin; const my = C, pts = o.pts || await withElevation(o.line, C.from, C.to).catch(() => o.line.map(p => [p[0], p[1], null, null])); if (C !== my) return; my.done(M.mkClip(o.clip || o.kind, pts), o); if (S.mode === "connect" && C === my) closeMode(); },
+    async ok(e) { const o = C.opts.find(x => x.key === C.on); if (!o) return; e.disabled = true; e.innerHTML = spin; const my = C, pts = o.pts || await withElevation(o.line, C.from, C.to).catch(() => o.line.map(p => [p[0], p[1], null, null])); if (C !== my) return; my.done(M.mkClip(o.clip || o.kind, pts), o); if (S.mode === "connect" && C === my) closeMode(); },
   },
 };
 const vias = v => { C.past.push(C.vias); C.next = []; C.vias = v; compute(); };
@@ -45,7 +47,7 @@ function card(o) {
 }
 function warns(o) {
   const r = o.rep, w = []; if (!r) return "";
-  if (o.kind === "terrain") w.push(["warn", `<b>הצעת תכנון בלבד.</b> ${km(r.off)} מחוץ לשביל, על סמך נתוני גובה. איש לא אימת שאפשר לעבור כאן.`]);
+  if (o.kind === "terrain" && r.off > 15) w.push(["warn", `<b>הצעת תכנון בלבד.</b> ${km(r.off)} מחוץ לשביל, על סמך נתוני גובה. איש לא אימת שאפשר לעבור כאן.`]);
   if (r.cliffs && o.kind !== "trail") w.push(["bad", `הקו חוצה ${r.cliffs === 1 ? "מצוק ממופה" : `${n(r.cliffs)} מצוקים ממופים`}.`]);
   if (r.mil > 40) w.push(["bad", `${km(r.mil)} בתוך שטח אש ומחוץ לשביל. הכניסה מותנית בתיאום עם צה״ל.`]);
   if (r.nr > 40) w.push(["warn", `${km(r.nr)} מחוץ לשביל בתוך שמורה. בשמורות אסור לרדת מהשביל המסומן.`]);
@@ -88,22 +90,21 @@ function choose(c) {                           // ההמלצה: שביל אם ה
   if (!ok.some(o => o.key === c.on)) c.on = best?.key || null; if (!c.touched && best?.best) c.on = best.key;
 }
 
-// ================= יציאה לשביל: מקישים איפה רוצים לסיים, ההמשך נחתך ובמקומו באה הדרך אל השביל הקרוב =================
-const EXIT_NOTE = "הנתיב מיועד לתכנון בלבד. במצוקה בשטח עם קליטה חייגו 100 למשטרה.";
+// ================= יציאה לשביל: נמצאים בשטח בלי שביל, ומחפשים את הדרך ההגיונית אל השביל או הדרך הקרובים =================
+const SOS = "הנתיב מיועד לתכנון בלבד. במצוקה בשטח עם קליטה חייגו 100 למשטרה.";
 export function openExit() {
-  const t = T(), f = M.flat(t);
-  setMode("connect", { aim: true, f, from: null, to: null, done: c => { const d = C.d, w = P().waypoints; guard(M.locksIn(t, w, d + 5, f.len + 1).filter(l => !c || G.nearestOn(l.p, c.pts, G.cumLen(c.pts)).dist > 60), () => { const k = d < f.len - 1 ? M.keepRange(t, 0, d) : t, x = c ? M.setClips(k, [...k.clips, c]) : k; commit(withTrack(x), "יציאה לשביל", { msg: `המסלול מסתיים בשביל · ${km(M.flat(x).len)}`, ghost: d < f.len - 1 ? sub(f, d, f.len) : [] }); if (S.mode === "connect") closeMode(); }); } });
+  setMode("connect", { aim: true, from: null, to: null, done(c) {
+    const me = C.me, r = addTrack("יציאה לשביל", [c]); S.made.add(r.t.id); commit(r.p, "יציאה לשביל", { head: 0 }); closeMode(); fit([c.pts]);
+    if (me) setMode("nav"); else toast("הדרך לשביל מוכנה", { act: "ניווט", fn: () => setMode("nav"), ms: 9000 }); } });
 }
 function exitHtml() {
-  if (!C.from) return { head: head("רוצים לקצר?"), body: `<p style="margin:0 0 8px">לחצו במפה על הנקודה שבה תרצו לסיים. המפה תציג נתיב מוצע לשביל או לדרך הקרובים ביותר.</p><p class="note">${EXIT_NOTE}</p>` };
-  const o = C.opts.find(x => x.key === C.on && x.st === "ok"), cut = C.d < C.f.len - 1, len = C.d + (o?.len || 0);
-  return { head: head("יציאה לשביל הקרוב", o || C.here ? `המסלול יהיה ${km(len)} במקום ${km(C.f.len)}` : `סיום אחרי ${km(C.d)}`, { ok: "לסיים כאן", okDis: !(o || C.here && cut) }), body: `${C.here ? `<p style="margin:0 0 8px">הנקודה כבר על שביל או דרך. המסלול פשוט יסתיים כאן.</p>` : `<div class="cards">${C.opts.map(card).join("")}</div>`}${o?.why ? `<div class="tip">${o.why}</div>` : ""}${o ? warns(o) : ""}${o && C.q && !C.q.cliffs ? `<div class="warn">אין לנו נתוני מצוקים באזור הזה. ההצעה לא יודעת להימנע ממצוק. בדקו בקווי הגובה.</div>` : ""}<p class="note">אפשר ללחוץ על נקודה אחרת במסלול. ${EXIT_NOTE}</p>` };
+  const mine = `<button class="${C.from ? "btn" : "primary"}" data-act="me" ${C.busy ? "disabled" : ""}>${C.busy ? spin : ic("me")}מהמיקום שלי</button>`;
+  if (!C.from) return { head: head("יציאה לשביל", "כשאתם בשטח, בלי שביל ובלי סימון"), body: `<p style="margin:0 0 10px">נמצא את הדרך ההגיונית אל השביל או הדרך הקרובים, בלי מצוקים ממופים ובלי מדרונות תלולים מדי.</p>${mine}<p style="margin:10px 0 6px;text-align:center">או לחצו על המפה, במקום שממנו יוצאים</p><p class="note">${SOS}</p>` };
+  const o = C.opts.find(x => x.key === C.on && x.st === "ok"), wait = C.opts.some(x => x.st === "wait"), none = !C.here && !o && !wait && C.opts.length;
+  return { head: head("יציאה לשביל", none ? "לא נמצאה דרך סבירה" : C.here ? "אתם כבר שם" : o ? `${km(o.len)} עד השביל או הדרך` : wait ? "מחפש את הדרך הטובה ביותר" : "", C.here || none ? {} : { ok: C.me ? "ניווט" : "לבחור", okDis: !o }),
+    body: `${none ? `<div class="bad">לא מצאנו מכאן דרך לשביל בלי מצוק, מדרון תלול או מכשול. עדיף לחזור בדרך שבה באתם, או להישאר במקום ולשלוח מיקום.</div>` : C.here ? `<p style="margin:0 0 8px">הנקודה הזו כבר על שביל או דרך ממופים.</p>` : `<div class="cards">${C.opts.map(card).join("")}</div>`}${o?.why && C.opts.length > 1 ? `<div class="tip">${o.why}</div>` : ""}${o ? warns(o) : ""}${C.q && !C.q.cliffs ? `<div class="bad">אין לנו נתוני מצוקים באזור הזה, ולכן הדרך עלולה לעבור במצוק. בדקו בקווי הגובה.</div>` : o ? `<p class="note">מצוק קטן, גדר או סבך לא תמיד ממופים. אם הדרך נראית מסוכנת, אל תמשיכו בה.</p>` : ""}<div class="btns">${mine}<button class="btn" data-act="send">${ic("share")}לשלוח מיקום</button></div><p class="note">אפשר ללחוץ על מקום אחר במפה. ${SOS}</p>` };
 }
-function exitAt(p) {
-  const f = C.f, q = G.nearestOn(p, f.pts, f.cum), c = G.passes(G.pointAt(f.pts, f.cum, q.d), f.pts, f.cum, 156543 * Math.cos(p[1] * Math.PI / 180) / 2 ** (S.map.getZoom() + 1) * 14).map(x => x.d);   // לחיצה ליד הקו בוחרת את המקום הכי קרוב בו
-  const i = c.length > 1 && C.from ? c.findIndex(d => Math.abs(d - C.d) < 60) : -1, set = d => { if (!C?.aim) return; C.d = d < 5 ? Math.min(5, f.len) : d > f.len - 5 ? f.len : d; C.from = G.pointAt(f.pts, f.cum, C.d); C.touched = false; compute(); };
-  set(c.length ? c[(i + 1) % c.length] : q.d); if (c.length > 1) toast("המסלול עובר כאן יותר מפעם אחת", { act: "המעבר השני", ms: 6000, fn: () => { const j = c.findIndex(d => Math.abs(d - C.d) < 60); set(c[(j + 1) % c.length]); } }); else hideToast();
-}
+function exitFrom(p, me) { C.from = [p[0], p[1], null]; C.me = me; C.busy = C.touched = C.moved = false; compute(); fit([[C.from]], 15); }
 
 // ================= החלפת קטע =================
 export function openReplace() {

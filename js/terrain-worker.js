@@ -1,5 +1,5 @@
 // רץ ברקע: בונה את רשת השטח ומחשב חיבורים, כדי שהמפה תישאר חלקה
-import { makeGrid, drawLine, fillPoly, search, toLine, analyze, elevAt, T } from "./terrain-core.js";
+import { makeGrid, drawLine, fillPoly, search, solve, addCliff, analyze, elevAt, T } from "./terrain-core.js";
 import { decodeTile } from "./mvt.js";
 import { bbox, hav } from "./geo.js";
 let tileUrl = null; const tiles = new Map(), files = {};
@@ -32,7 +32,7 @@ async function build(q) {
     }
   }
   for (const l of trails) { drawLine(g, l, g.trail, T.TRAIL); const bb = bbox(l, g.cell * 2); g.lines.push({ c: l, bb }); }
-  if (cliffs) for (const c of cliffs.c) if (hit(c.b ||= bbox(c.l))) drawLine(g, c.l, g.cliff, 1);
+  if (cliffs) for (const c of cliffs.c) if (hit(c.b ||= bbox(c.l))) addCliff(g, c.l);
   if (zones) for (const f of zones.features) { const v = f.properties.k === "mil" ? 1 : 2; for (const p of f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) if (hit(bbox(p[0]))) fillPoly(g, p, g.zone, v); }
   return { g, quality: { cliffs: !!cliffs && !cliffs.gaps.some(hit), zones: !!zones, tiles: vt.length, miss, cell: g.cell } };
 }
@@ -52,7 +52,7 @@ async function coarse(q) {
 onmessage = async ({ data: q }) => {
   try {
     if (q.mode === "coarse") return postMessage({ id: q.id, ok: true, legs: await coarse(q) });
-    if (q.mode === "leg") { const { g, quality } = await build(q), r = search(g, q.start, q.goal, q.prof); return postMessage({ id: q.id, ok: true, quality, line: r && toLine(g, r.cells, q.start, q.goal) }); }
+    if (q.mode === "leg") { const { g, quality } = await build(q); return postMessage({ id: q.id, ok: true, quality, line: solve(g, q.start, q.goal, q.prof) }); }
     postMessage({ id: q.id, step: "grid" });
     const { g, quality } = await build(q), out = []; let here = false;
     if (q.mode === "analyze") return postMessage({ id: q.id, ok: true, quality, reports: q.lines.map(l => analyze(g, l)) });
@@ -60,7 +60,7 @@ onmessage = async ({ data: q }) => {
     const stops = [q.start, ...(q.vias || []), q.goal];
     for (const prof of ["gentle", "direct"]) {
       let line = [], ok = true;
-      for (let i = 1; i < stops.length; i++) { const r = search(g, stops[i - 1], stops[i], prof); if (!r) { ok = false; break; } const l = toLine(g, r.cells, stops[i - 1], stops[i] || null); line = line.concat(line.length ? l.slice(1) : l); }
+      for (let i = 1; i < stops.length; i++) { const l = solve(g, stops[i - 1], stops[i] || null, prof); if (!l) { ok = false; break; } line = line.concat(line.length ? l.slice(1) : l); }
       if (ok && !q.goal && line.length === 1) here = true; if (ok && line.length > 1) out.push({ prof, line, report: analyze(g, line) });
     }
     // שתי הצעות כמעט זהות: מציגים רק אחת
