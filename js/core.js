@@ -10,6 +10,9 @@ export const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;",
 export const n = s => `<span class="n">${s}</span>`;
 export const km = m => m < 1000 ? `${n(Math.round(m))} מ׳` : `${n((m / 1000).toFixed(m < 1e5 ? (m < 1e4 ? 2 : 1) : 0))} ק״מ`;
 export const hm = h => { const m = Math.round(h * 12) * 5; return n(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`); };
+// מספר עם אייקון: עלייה, ירידה, זמן
+export const sx = (i, label, v) => `<span class="sx" role="img" aria-label="${label}">${ic(i)}<span class="n">${v}</span></span>`;
+export const updown = s => s.ele ? sx("climb", `עלייה ${Math.round(s.up)} מטר`, Math.round(s.up)) + sx("drop", `ירידה ${Math.round(s.down)} מטר`, Math.round(s.down)) : "";
 export const mt = v => n(Math.round(v)) + " מ׳";
 export const fc = f => ({ type: "FeatureCollection", features: f });
 export const ls = (coords, props = {}) => ({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: coords.map(p => [p[0], p[1]]) } });
@@ -187,11 +190,11 @@ function liveStats(headOnly) {
   const t = T(); if (!t || S.mode !== "edit") return; const f = M.flat(t), [a, b] = selR(), at = S.hov ?? (S.tip ? S.head : null), e = eles(f), hEl = e[G.lowerIdx(f.cum, at ?? S.head)];
   $("tl-h").innerHTML = `${km(at ?? S.head)}${hEl != null ? ` · גובה ${n(Math.round(hEl))}` : ""}`; const el = $("ph").querySelector(".st"); if (!el || headOnly && at == null) return; el.classList.toggle("sel", partial());
   if (at != null && !partial()) {                // עם סמן על הגרף: מה נשאר מהנקודה הזאת עד הסוף
-    const q = stats(f, at, f.len); el.innerHTML = `<b><small>עד הסוף</small> ${km(q.dist)}</b><span>${q.ele ? `<span>${n("↑" + Math.round(q.up))}</span><span>${n("↓" + Math.round(q.down))}</span>` : ""}<span>כ־${hm(q.h)} שע׳</span></span>`; return;
+    const q = stats(f, at, f.len); el.innerHTML = `<b><small>עד הסוף</small> ${km(q.dist)}</b><span>${updown(q)}<span class="sx">${ic("clock")}<span>כ־${hm(q.h)}</span></span></span>`; return;
   }
   const s = stats(f, a, b), more = $("pb").querySelector(".more"), N = 200; let mg = 0; if (more && s.ele) for (let i = 0; i <= N; i++) mg = Math.max(mg, Math.abs(G.gradeAt(f.cum, e, G.lowerIdx(f.cum, a + (b - a) * i / N))));
   if (more) more.innerHTML = [["peak", "נקודה גבוהה", s.max == null ? "—" : `${n(Math.round(s.max))} מ׳`], ["low", "נקודה נמוכה", s.min == null ? "—" : `${n(Math.round(s.min))} מ׳`], ["slope", "שיפוע מרבי", s.ele ? n(Math.round(mg) + "%") : "—"]].map(([i, l, x]) => `<div><small>${ic(i)}${l}</small><b>${x}</b></div>`).join("");
-  el.innerHTML = `<b>${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${s.ele ? `<span>${n("↑" + Math.round(s.up))}</span><span>${n("↓" + Math.round(s.down))}</span>` : ""}<span>כ־${hm(s.h)} שע׳</span></span>`;
+  el.innerHTML = `<b>${ic("walk")}${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${updown(s)}<span class="sx">${ic("clock")}<span>כ־${hm(s.h)}</span></span></span>`;
 }
 const tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
 let toolKey = "";

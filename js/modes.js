@@ -1,5 +1,5 @@
 // החלוניות: חיבור, שרטוט, הצמדה, צירוף, קיצור, ניקוי, השוואה, פרטים, שיתוף, פרויקטים
-import { learn, lesson } from "./teach.js"; import { S, P, T, $, modes, commit, withTrack, dropTrack, addTrack, quiet, setMode, closeMode, head, toast, hideToast, render, stats, eles, eleOf, fillEle, sub, selR, partial, fit, setSrc, fc, ls, ptf, mark, overlay, origLines, zonesOn, setOp, activate, save, undo, backFwd, SIZES, size, applySize, changed, esc, n, km, hm, mt, M, G, ic, DB } from "./core.js";
+import { learn, lesson } from "./teach.js"; import { updown, S, P, T, $, modes, commit, withTrack, dropTrack, addTrack, quiet, setMode, closeMode, head, toast, hideToast, render, stats, eles, eleOf, fillEle, sub, selR, partial, fit, setSrc, fc, ls, ptf, mark, overlay, origLines, zonesOn, setOp, activate, save, undo, backFwd, SIZES, size, applySize, changed, esc, n, km, hm, mt, M, G, ic, DB } from "./core.js";
 import { trailRoutes, trailLegs, matchTrail, withElevation, terrainRoutes, analyzeLines, MAX_TERRAIN } from "./route.js";
 import * as SM from "./smart.js"; import { describe, shareText, coordText } from "./places.js"; import { featLines } from "./match.js"; import { spark } from "./timeline.js"; import { loadData } from "./mapbase.js"; import * as F from "./formats.js";
 const sw = (id, on, label, small = "", dis = false) => `<label class="row"><span>${label}${small ? `<small>${small}</small>` : ""}</span><input type="checkbox" class="sw" data-sw="${id}" ${on ? "checked" : ""} ${dis ? "disabled" : ""}></label>`;
@@ -41,7 +41,7 @@ function card(o) {
   if (o.st === "err") return `<div class="opt err" style="--c:${o.c}"><h5><i></i>${o.title}</h5><p>${o.msg}</p></div>`;
   const r = o.rep, tags = [];
   if (o.best) tags.push('<span class="tag g">מומלץ</span>'); if (r?.cliffs && o.kind === "line") tags.push('<span class="tag r">חוצה מצוק</span>'); if (o.kind === "terrain") tags.push('<span class="tag w">לא מאומת</span>'); if (r?.mil > 40) tags.push('<span class="tag r">שטח אש</span>'); if (o.ov > .3) tags.push(`<span class="tag">${n(Math.round(o.ov * 100) + "%")} באותו שביל</span>`);
-  return `<button class="opt" data-act="pick" data-key="${o.key}" style="--c:${o.c}" aria-pressed="${o.key === C.on}"><h5><i></i>${o.title}</h5><span class="big">${km(o.len)}</span><span class="m">${o.s?.ele ? `<span>${n("↑" + Math.round(o.s.up))}</span><span>${n("↓" + Math.round(o.s.down))}</span>` : ""}<span>כ־${hm(o.h)}</span>${r ? `<span>שיפוע עד ${n(Math.round(r.max) + "°")}</span>` : ""}</span>${o.el ? spark(o.el, o.c) : ""}<span class="tags">${tags.join("")}</span></button>`;
+  return `<button class="opt" data-act="pick" data-key="${o.key}" style="--c:${o.c}" aria-pressed="${o.key === C.on}"><h5><i></i>${o.title}</h5><span class="big">${km(o.len)}</span><span class="m">${o.s ? updown(o.s) : ""}<span class="sx">${ic("clock")}<span>כ־${hm(o.h)}</span></span>${r ? `<span>שיפוע עד ${n(Math.round(r.max) + "°")}</span>` : ""}</span>${o.el ? spark(o.el, o.c) : ""}<span class="tags">${tags.join("")}</span></button>`;
 }
 function warns(o) {
   const r = o.rep, w = []; if (!r) return "";
@@ -117,7 +117,7 @@ let Q = null; modes.confirm = { enter(d) { Q = d; }, html: () => ({ head: head("
 
 // ================= שרטוט =================
 let D = null;                                  // הקו הוא רצף קטעים. בכל מפגש בין קטעים יש נקודה שאפשר להזיז, וכל מקום בקו אפשר לתפוס ולמשוך
-const DM = [["trail", "path", "שבילים"], ["line", "line", "קו ישר"], ["free", "free", "חופשי"], ["terrain", "mount", "שטח"]];
+const DM = [["trail", "trail", "שבילים"], ["line", "line", "קו ישר"], ["free", "free", "חופשי"], ["terrain", "ground", "שטח"]];
 const NOTE = { trail: "הקו הולך רק על שבילים ודרכים ממופים.", line: "כל הקשה מותחת קו ישר.", free: "אצבע אחת מציירת, שתי אצבעות מזיזות את המפה.", terrain: "הולכים בשבילים, ויורדים לשטח רק כשאין שביל סביר. קטעי שטח לא אומתו." };
 const EDIT = "לחיצה ארוכה על הקו ואז גרירה: הקו זז. הקשה על המפה ממשיכה אותו.";
 // המסלול הקיים כרצף קטעים שאפשר לתפוס. פער אמיתי נשאר פער
@@ -463,7 +463,7 @@ modes.details = {
     const [hh, mm] = I.at.split(":").map(Number), st = new Date(); st.setHours(hh, mm, 0, 0); if (st < Date.now()) st.setDate(st.getDate() + 1); const fin = new Date(+st + s.h * 36e5), sun = G.sunTimes(st, f.pts[0][0], f.pts[0][1]).set, tm = d => n(d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })), late = fin > new Date(+sun - 30 * 6e4), so = SM.selfOverlap(f), un = t.clips.reduce((q, c) => q + (c.kind === "terrain" ? G.lineLen(c.pts) : c.est || 0), 0);
     const z = (m, cls, l) => m?.size ? `<div class="${cls}">${l} ${[...m].map(([k, v]) => `${esc(k)} (${km(v)})`).join(", ")}</div>` : "";
     const tile = (i, l, v) => `<div><small>${ic(i)}${l}</small><b>${v}</b></div>`, at = e => s.h * S.eff / e;
-    return { head: head(esc(t.name), "פרטי המסלול"), body: `<div class="tiles">${tile("dist", "מרחק", km(s.dist))}${tile("climb", "עלייה", mt(s.up))}${tile("drop", "ירידה", mt(s.down))}${tile("peak", "נקודה גבוהה", s.max == null ? "—" : mt(s.max))}${tile("low", "נקודה נמוכה", s.min == null ? "—" : mt(s.min))}${tile("slope", "שיפוע מרבי", n(Math.round(mg) + "%"))}</div>
+    return { head: head(esc(t.name), "פרטי המסלול"), body: `<div class="tiles">${tile("walk", "מרחק", km(s.dist))}${tile("climb", "עלייה", mt(s.up))}${tile("drop", "ירידה", mt(s.down))}${tile("peak", "נקודה גבוהה", s.max == null ? "—" : mt(s.max))}${tile("low", "נקודה נמוכה", s.min == null ? "—" : mt(s.min))}${tile("slope", "שיפוע מרבי", n(Math.round(mg) + "%"))}</div>
       ${z(I.z?.mil, "bad", "עובר בשטח אש:")}${un ? `<div class="warn">${km(un)} לפי ניתוח שטח לא מאומת.</div>` : ""}
       <h4 style="margin-top:12px">קצב הליכה ממוצע במסלול הזה</h4><div class="seg two">${[[.75, "רגוע"], [1, "רגיל"], [1.25, "מהיר"]].map(([v, l]) => `<button data-act="pace" data-v="${v}" aria-pressed="${S.eff === v}"><b>${l}</b><small>${n((s.dist / 1000 / (at(v) || 1)).toFixed(1))} קמ״ש</small></button>`).join("")}</div>
       <div class="trip"><label><small>יציאה</small><b class="n">${I.at}</b><input type="time" id="i-at" value="${I.at}" aria-label="שעת יציאה"></label><div class="trl"><span>${ic("clock")}${hm(s.h)} שע׳</span></div><div><small>סיום</small><b>${tm(fin)}</b></div></div>

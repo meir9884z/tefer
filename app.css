@@ -273,3 +273,9 @@ body:is([data-mode="menu"], [data-mode="off"], [data-mode="export"], [data-mode=
 .str input::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 10%, #fff), var(--c)); } .str input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 7px rgba(17,24,39,.32); }
 .str span { white-space: nowrap; }
 @media (max-width: 899px) { body:has(#fade:not([hidden])) .sheet-tip { display: none; } body:has(#fade:not([hidden])) .hint { bottom: calc(var(--fade-h, 18.75rem) + var(--edge) + 0.625rem + env(safe-area-inset-bottom)); } }
+
+/* סט האייקונים: קו אחיד, ומילוי עדין בצבע האתר. על כפתור צבעוני או אדום המילוי הולך אחרי צבע הכפתור */
+svg.i, .t svg.i { stroke-width: 1.7; } svg.i .f { fill: var(--tint, var(--accent)); fill-opacity: .22; stroke: none; }
+.primary, .pillb, .btn.red, .t.red, .go, .nav-btn, .hole, .gapb, .navtop, .hint, .destm, [data-act="rm"], [aria-pressed="true"].chipt, #layers-btn[aria-expanded="true"], #menu-btn[aria-expanded="true"] { --tint: currentColor; }
+.destm svg.i .f { fill: #b91c1c; fill-opacity: .25; }
+.sx { display: inline-flex; align-items: center; gap: 0.1875rem; } .sx svg.i { width: 1.0625rem; height: 1.0625rem; color: var(--ink); } .st b svg.i { width: 1.25rem; height: 1.25rem; vertical-align: -0.1875rem; margin-inline-end: 0.25rem; }
