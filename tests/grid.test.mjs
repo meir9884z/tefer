@@ -1,0 +1,3 @@
+import test from "node:test"; import assert from "node:assert/strict"; import { itm, toItm, gridLines } from "../js/coords.js"; import { hav } from "../js/geo.js";
+test("המרה לרשת ישראל ובחזרה, בכל הארץ", () => { for (const p of [[34.95, 29.56], [35.24, 31.26], [34.78, 32.08], [35.7, 33.2]]) { const q = toItm(p); assert.ok(hav(itm(...q), p) < .5); } });
+test("ריבועי הרשת הם באמת ק״מ על ק״מ", () => { const g = gridLines([35.2, 31.2, 35.25, 31.25], 1000), a = itm(222000, 570000); assert.ok(g.length > 8); assert.ok(Math.abs(hav(a, itm(223000, 570000)) - 1000) < 3); assert.ok(Math.abs(hav(a, itm(222000, 571000)) - 1000) < 3); });

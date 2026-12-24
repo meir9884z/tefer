@@ -15,6 +15,15 @@ export function itm(E, N) {                                  // הזזת הדט�
   const as = D / 3600, [rx, ry, rz] = [.3132 * as, 1.85274 * as, -1.67299 * as], k = 1 - 5.4262e-6, X = 23.772 + k * (x + rz * y - ry * z), Y = 17.49 + k * (-rz * x + y + rx * z), Z = 17.859 + k * (ry * x - rx * y + z);
   const p = Math.hypot(X, Y); let q = Math.atan2(Z, p * (1 - e2)); for (let i = 0; i < 6; i++) q = Math.atan2(Z + e2 * a / Math.sqrt(1 - e2 * Math.sin(q) ** 2) * Math.sin(q), p); return [Math.atan2(Y, X) / D, q / D];
 }
+// ההפך: מקו אורך ורוחב לרשת ישראל. מתקרבים לתשובה בשלושה צעדים, בדיוק של פחות ממטר
+export function toItm([x, y]) { let E = 219529 + (x - 35.2045) * 94900, N = 626907 + (y - 31.7344) * 110900; for (let i = 0; i < 5; i++) { const q = itm(E, N); E += (x - q[0]) * 111320 * Math.cos(y * D); N += (y - q[1]) * 110900; } return [E, N]; }
+// קווי הרשת שנראים במסך: כל ק״מ מקרוב, כל 10 ק״מ מרחוק
+export function gridLines([w, s, e, n], step) {
+  w = Math.max(w, 34.1); e = Math.min(e, 36); s = Math.max(s, 29.3); n = Math.min(n, 33.5); if (w >= e || s >= n) return [];
+  const c = [[w, s], [e, s], [w, n], [e, n]].map(toItm), lo = k => Math.floor(Math.min(...c.map(p => p[k])) / step) * step, hi = k => Math.ceil(Math.max(...c.map(p => p[k])) / step) * step, E0 = lo(0), E1 = hi(0), N0 = lo(1), N1 = hi(1), out = [];
+  const line = (v, a, b, f) => { const l = [], k = Math.max(2, Math.min(12, Math.ceil((b - a) / 5000))); for (let i = 0; i <= k; i++) l.push(f(a + (b - a) * i / k).map(z => +z.toFixed(6))); out.push({ type: "Feature", properties: { major: v % 10000 === 0, t: String(v / 1000) }, geometry: { type: "LineString", coordinates: l } }); };
+  for (let v = E0; v <= E1; v += step) line(v, N0, N1, q => itm(v, q)); for (let v = N0; v <= N1; v += step) line(v, E0, E1, q => itm(q, v)); return out;
+}
 export function utm(zone, E, N) { const [la, lo] = invTM(E, N, { a: 6378137, f: 1 / 298.257223563, lat0: 0, lon0: (zone * 6 - 183) * D, k0: .9996, fe: 5e5, fn: 0 }); return [lo / D, la / D]; }
 export function geohash(h) { let e = true, b = [[-180, 180], [-90, 90]]; for (const c of h) { const v = "0123456789bcdefghjkmnpqrstuvwxyz".indexOf(c); for (let i = 4; i >= 0; i--) { const r = b[e ? 0 : 1], m = (r[0] + r[1]) / 2; if (v >> i & 1) r[0] = m; else r[1] = m; e = !e; } } return b.map(r => (r[0] + r[1]) / 2); }   // הקישורים הקצרים של Waze הם נ״צ מקודד
 const inIL = (la, lo) => la > 29 && la < 34 && lo > 34 && lo < 36.6;

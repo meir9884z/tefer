@@ -1,4 +1,5 @@
 // בסיס המפה של מכ״ם טיולים: אותם אריחים, צבעים, קווי גובה, שבילים, שמורות ונקודות עניין
+import { gridLines } from "./coords.js";
 let map, vectorLayerIds = [], lookOn = null; const lookOrig = {};
 const emptyFC = () => ({ type: "FeatureCollection", features: [] });
 const RASTERS = {
@@ -130,7 +131,7 @@ const ROADS_LOOK = [...ROAD_COLORS,
 const ALWAYS_HIDE = ["waterway_line_label"];   // stream names come from our own streams layer
 const OUT_HIDE = ["road_path_pedestrian", "road_service_track", "road_service_track_casing", "tunnel_path_pedestrian", "bridge_path_pedestrian", "bridge_path_pedestrian_casing", "highway-name-path"];
 
-export const layerState = { base: "outdoor", trails: true, paths: true, zones: true, streams: true, pois: true, contours: true, hillshade: true, relief: false, ...JSON.parse(localStorage.getItem("tf_layers") || "{}") };
+export const layerState = { base: "outdoor", trails: true, paths: true, zones: true, streams: true, pois: true, grid: true, contours: true, hillshade: true, relief: false, ...JSON.parse(localStorage.getItem("tf_layers") || "{}") };
 const setVis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
 function applyLook(name) {
   if (name === lookOn || !map.getLayer("hillshade")) return; lookOn = name;
@@ -152,7 +153,7 @@ export function applyLayers() {
   for (const id of ["paths-track", "paths-foot"]) setVis(id, vec && L.paths && !heat);
   for (const id of ["trails-casing", "trails-line", "trails-int", "trails-label"]) setVis(id, L.trails && !heat);
   for (const id of ["zones-fill", "zones-line", "zones-label"]) setVis(id, L.zones); for (const id of ["zones-band", "zones-band2", "zones-edge"]) setVis(id, L.zones && topo);
-  setVis("pois", L.pois);
+  setVis("pois", L.pois); for (const id of ["grid-lines", "grid-labels"]) setVis(id, L.grid); if (map.getLayer("grid-lines") && L.base === "sat") map.setPaintProperty("grid-lines", "line-color", "#ffffff"); else if (map.getLayer("grid-lines")) map.setPaintProperty("grid-lines", "line-color", "#1f2937");
   localStorage.setItem("tf_layers", JSON.stringify(L));
 }
 export function streamKm(fc) {
@@ -299,6 +300,12 @@ export function createMap(center, zoom, onReady) {
     t.strokeStyle = "#6aa877"; t.lineWidth = 0.8;
     for (const [x, y] of [[5.5, 6], [16.5, 17]]) { t.beginPath(); t.ellipse(x, y - 1.2, 2.1, 2.6, 0, 0, 7); t.stroke(); t.beginPath(); t.moveTo(x, y + 1.4); t.lineTo(x, y + 3.4); t.stroke(); }
     map.addImage("veg-trees", t.getImageData(0, 0, T * R, T * R), { pixelRatio: R }); }
+  // רשת ישראל: ריבועים של ק״מ על ק״מ, ומרחוק של 10 על 10
+  map.addSource("grid", { type: "geojson", data: emptyFC() });
+  map.addLayer({ id: "grid-lines", type: "line", source: "grid", minzoom: 8.5, paint: { "line-color": "#1f2937", "line-opacity": ["case", ["get", "major"], 0.7, 0.45], "line-width": ["case", ["get", "major"], 1.4, 0.9] } }, firstSymbol);
+  map.addLayer({ id: "grid-labels", type: "symbol", source: "grid", minzoom: 8.5, layout: { "symbol-placement": "line", "text-field": ["get", "t"], "text-font": ["Noto Sans Regular"], "text-size": 10, "symbol-spacing": 420, "text-padding": 12 }, paint: { "text-color": "#374151", "text-halo-color": "rgba(255,255,255,.9)", "text-halo-width": 1.5 } });
+  const grid = () => { const z = map.getZoom(), b = map.getBounds(), on = z >= 8.5, px = (b.getEast() - b.getWest()) * .15, py = (b.getNorth() - b.getSouth()) * .15; map.getSource("grid")?.setData({ type: "FeatureCollection", features: on ? gridLines([b.getWest() - px, b.getSouth() - py, b.getEast() + px, b.getNorth() + py], z >= 11.7 ? 1000 : 10000) : [] }); };
+  map.on("moveend", grid); grid();
   addPoiIcons();
   map.addSource("pois", { type: "geojson", data: emptyFC() });
   // far away: only named waterfalls, springs, viewpoints and peaks; then every named place; all of them up close
