@@ -111,14 +111,14 @@ S.op = { on: 1, off: .85, ...(() => { try { return JSON.parse(localStorage.getIt
 export function setOp(o) { Object.assign(S.op, o); try { localStorage.setItem("tf_op", JSON.stringify(S.op)); } catch {} if (S.opRaf) return; S.opRaf = requestAnimationFrame(() => { S.opRaf = 0; drawTracks(); }); }
 function drawTracks() {
   if (!S.ready) return; const p = P(), t = T(), feats = [], { on, off } = S.op, focus = partial() && S.mode === "edit";
-  for (const x of p.tracks) { if (x.hidden || S.hideEdit) continue; const a = x === t, op = a ? on * (focus ? .42 : 1) : off; for (const c of x.clips) feats.push(ls(c.pts, { c: x.color, act: a, k: c.kind, id: x.id, op, cs: op * op * .92 })); }
+  for (const x of p.tracks) { if (x.hidden || S.hideEdit || S.lift && x === t) continue; const a = x === t, op = a ? on * (focus ? .42 : 1) : off; for (const c of x.clips) feats.push(ls(c.pts, { c: x.color, act: a, k: c.kind, id: x.id, op, cs: op * op * .92 })); }
   feats.sort((x, y) => x.properties.act - y.properties.act); setSrc("trk", fc(feats));
   const m = S.map; for (const [l, v] of [["sel-l", on], ["sel-c", .25 + .75 * on], ["sel-w", on * on]]) m.setPaintProperty(l, "line-opacity", v); m.setPaintProperty("alts-l", "line-opacity", ["case", ["get", "on"], 1, .2 + off * .5]); m.setPaintProperty("alts-d", "line-opacity", ["case", ["get", "on"], 1, .2 + off * .5]); m.setPaintProperty("alts-c", "line-opacity", ["case", ["get", "on"], 1, off * off]);
 }
 const pool = { a: null, b: null }, wpM = [], gapM = [];
 export function renderMap() {
   if (!S.ready) return; const p = P(), t = T(); drawTracks();
-  const f = t && !t.hidden && !S.hideEdit ? M.flat(t) : null;
+  const f = t && !t.hidden && !S.hideEdit && !S.lift ? M.flat(t) : null;
   drawEnds(); setSrc("gaps", fc(f ? f.gaps.map(g => ls([g.a, g.b])) : []));
   setSrc("orig", fc(S.showOrig && t ? origLines(t).map(l => ls(l)) : []));
   gapM.forEach(m => m.remove()); gapM.length = 0;
@@ -135,7 +135,7 @@ function endIcons(map) {
   mk("tf-start", 26, 26, g => { pill(g, 1, 24); disc(g, 13, 13, "#15803d"); play(g, 13, 13); }); mk("tf-end", 26, 26, g => { pill(g, 1, 24); disc(g, 13, 13, "#b91c1c"); stop(g, 13, 13); });
   mk("tf-both", 46, 26, g => { pill(g, 1, 44); disc(g, 13, 13, "#15803d"); play(g, 13, 13); disc(g, 33, 13, "#b91c1c"); stop(g, 33, 13); });
 }
-const endsF = () => { const t = T(); return t && !t.hidden && !S.hideEdit ? M.flat(t) : null; };
+const endsF = () => { const t = T(); return t && !t.hidden && !S.hideEdit && !S.lift ? M.flat(t) : null; };
 const twin = f => { const a = f.pts[0], b = f.pts[f.pts.length - 1], p = S.map.project([a[0], a[1]]), q = S.map.project([b[0], b[1]]); return Math.hypot(p.x - q.x, p.y - q.y) < 19; };
 function drawEnds() { const f = endsF(), e = []; if (f) { const a = f.pts[0], b = f.pts[f.pts.length - 1]; S.twin = twin(f); if (S.twin) e.push(ptf(a, { i: "tf-both", z: 2 })); else e.push(ptf(b, { i: "tf-end", z: 1 }), ptf(a, { i: "tf-start", z: 2 })); } setSrc("ends", fc(e)); }
 // האם המסלול שונה מהקובץ שנפתח. השלמת גבהים או פיצול לא נחשבים שינוי
@@ -199,7 +199,7 @@ function renderTools() {
   const paste = S.board ? tb("paste", "paste", "הדבקה") : "", rest = M.canRestore(t, a, b) ? tb("restore", "restore", "להקלטה המקורית") : "";
   $("pb").innerHTML = `<div class="tools" role="toolbar">${partial()
     ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + paste + tb("unsel", "x", "ביטול בחירה")
-    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("draw", "pen", "שרטוט") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("shorten", "ruler", "קיצור למרחק") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
+    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("shorten", "ruler", "קיצור למרחק") + tb("reverse", "rev", "היפוך כיוון") + tb("loop", "loop", M.isLoop(t) ? "התחלה מכאן" : "הפיכה למעגלי") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
 }
 export function render(animate) {
   const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
