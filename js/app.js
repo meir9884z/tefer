@@ -1,6 +1,6 @@
 // עלייה, ייבוא קבצים, חיפוש, שכבות וחיבור הכפתורים
 import { S, P, T, $, setOp, zonesOn, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, editTap, canSplit, initMap, esc, n, km, stats, M, G, ic, DB, tl } from "./core.js";
-import { openReplace, guard, bindFree, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js"; import { featLines, trailShare } from "./match.js";
+import { openExit, openReplace, guard, bindFree, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js"; import { featLines, trailShare } from "./match.js";
 import { createMap, applyLayers, layerState, loadData } from "./mapbase.js"; import { parseFile } from "./formats.js"; import { intro } from "./intro.js"; import { tour, maybeTour } from "./tour.js"; import { resumeNav } from "./nav.js"; import { basics } from "./offline.js"; import { ui as recUI, resumeRec } from "./rec.js"; import { completeEle, needsEle } from "./ele.js"; import { elevations } from "./route.js"; import { parseCoords } from "./coords.js"; import { find, loadPlaces, ready } from "./places.js";
 
 // ---------- ייבוא ----------
@@ -48,7 +48,7 @@ const acts = {
     const t = T(), f = M.flat(t); if (M.isLoop(t)) { if (S.head < 5 || S.head > f.len - 5) return toast("גררו את הסמן בציר לנקודת ההתחלה החדשה, ואז לחצו שוב"); return commit(withTrack(M.rotateStart(t, S.head)), "שינוי נקודת התחלה", { head: 0, msg: "המסלול מתחיל עכשיו כאן" }); }
     const s = f.pts[0], e = f.pts[f.pts.length - 1]; setMode("connect", { title: "הפיכה למסלול מעגלי", sub: "איך חוזרים להתחלה?", from: e, to: s, over: f, others: [{ title: "חזרה באותה דרך", pts: f.gaps.length ? null : f.pts.slice().reverse().map(p => [p[0], p[1], p[2], null]), kind: "other", color: t.color }].filter(o => o.pts), done: c => commit(withTrack(M.setClips(t, [...t.clips, c])), "הפיכה למעגלי", { msg: "המסלול מעגלי" }) });
   },
-  exit() { const t = T(), f = M.flat(t), st = S.head < f.len / 2 && S.head < 5 ? true : false, p = st ? f.pts[0] : f.pts[f.pts.length - 1]; setMode("connect", { title: "יציאה לשביל הקרוב", sub: st ? "מתחילת המסלול" : "מסוף המסלול", note: "כשהמסלול נגמר באמצע השטח, או כשצריך לקצר ולצאת: כאן מחשבים איך להגיע מהקצה שלו אל השביל או הדרך הקרובים. זו הצעה לפי מפה, ולא הנחיית חילוץ. במצוקה מתקשרים 100.", from: p, to: null, done: c => commit(withTrack(M.setClips(t, st ? [M.revClip(c), ...t.clips] : [...t.clips, c])), "יציאה לשביל", { msg: "המסלול ממשיך עד השביל" }) }); },
+  exit() { openExit(); },
 };
 $("panel").addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; const a = b.dataset.act; (S.mode !== "edit" && modes[S.mode].acts?.[a] || acts[a])?.(b); });
 $("panel").addEventListener("change", e => { const k = e.target.dataset?.sw; if (k) { modes[S.mode].sw?.[k]?.(e.target.checked); render(); } });
