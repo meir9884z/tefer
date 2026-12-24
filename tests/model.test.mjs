@@ -109,3 +109,20 @@ test("מסלול כמעט סגור הוא מעגלי, אבל עדיין אפשר
   const c = M.mkClip("rec", xy([[0, 0], [1000, 0], [1000, 1000], [20, 20]])), t = { id: "a", clips: [c] }, f = M.flat(t); assert.ok(M.isLoop(t)); near(M.openBy(t), 28, 2);
   const x = M.setClips(t, [c, M.mkClip("line", [f.pts.at(-1), f.pts[0]])]); near(M.openBy(x), 0, .5); near(M.flat(x).len, f.len + M.openBy(t), 1); assert.equal(M.flat(x).gaps.length, 0);
 });
+const zig = (P, m = 6) => P.map((p, i) => { const s = Math.sin(i * 1.7) * m; return [p[0] + s / K, p[1] + Math.cos(i * 2.3) * m / 111320, p[2], p[3]]; });
+test("סטייה הלוך־חזור: מזהים אותה בנגיעה בכל מקום עליה, והמחיקה משאירה מסלול אחד רציף", () => {
+  const t = tr(zig(xy([[0, 2000], [0, 0], [500, 0], [0, 0], [0, -2000]]))), f = M.flat(t);
+  for (const d of [2100, 2300, 2520, 2800, 2950]) { const s = S.spurAt(f, d * f.len / 5000); assert.ok(s, `ב־${d}`); near(s.b - s.a, 1000 * f.len / 5000, 90); const x = S.cutOut(t, s.a, s.b), g = M.flat(x.t); assert.equal(x.t.clips.length, 1); assert.equal(g.gaps.length, 0); assert.equal(x.gap, 0); near(g.len, 4000 * f.len / 5000, 90); }
+  assert.ok(S.spurAt(f, 1950 * f.len / 5000, 80), "גם נגיעה ליד המפגש"); assert.equal(S.spurAt(f, 700), null); assert.equal(S.spurAt(f, 4500), null);
+});
+test("סטייה: בחירה קצת אחרי המפגש לא משאירה זנב", () => {
+  const t = tr(xy([[0, 2000], [0, 0], [500, 0], [0, 0], [0, -2000]])), x = S.cutOut(t, 2050, 2950), f = M.flat(x.t); near(f.len, 4000, 45); assert.equal(f.gaps.length, 0); assert.equal(x.t.clips.length, 1);
+});
+test("סטייה: הליכה שכולה הלוך־חזור, מעגל ומסלול שחוצה את עצמו הם לא סטייה", () => {
+  const a = M.flat(tr(xy([[0, 0], [3000, 0], [0, 0]]))); for (const d of [500, 2990, 4000]) assert.equal(S.spurAt(a, d), null);
+  const l = M.flat(tr(xy([[0, 0], [1000, 0], [1000, 1000], [500, 1000], [500, -1000]]))); for (const d of [500, 1500, 3400, 3500]) assert.equal(S.spurAt(l, d, 60), null);
+});
+test("מחיקה מהאמצע: חור גדול נשאר פתוח, וסוגי קו שונים נתפרים בלי פער", () => {
+  const x = S.cutOut(tr(line(201)), 500, 1500); near(x.gap, 1000, 15); assert.equal(M.flat(x.t).gaps.length, 1);
+  const P = xy([[0, 1000], [0, 0], [400, 0], [0, 0], [0, -1000]]), t = { id: "a", clips: [M.mkClip("rec", P.slice(0, 120)), M.mkClip("trail", P.slice(119))] }, y = S.cutOut(t, 1000, 1800); assert.equal(M.flat(y.t).gaps.length, 0); near(M.flat(y.t).len, 2000, 45);
+});

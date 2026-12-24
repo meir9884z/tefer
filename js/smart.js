@@ -1,5 +1,5 @@
 // כלים חכמים: ניקוי GPS, חפיפות ומפגשים, קיצור לפי מרחק
-import { hav, nearestOn, passes, pointAt, projSeg, lineLen } from "./geo.js"; import { flat, removeRange, cutJoin, reverseTrack, revClips, joinOptions } from "./model.js";
+import { hav, lowerIdx, nearestOn, passes, pointAt, projSeg, lineLen } from "./geo.js"; import { flat, range, setClips, uid, removeRange, cutJoin, reverseTrack, revClips, joinOptions } from "./model.js";
 const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1] || 0; };
 
 export function gpsIssues(pts) {
@@ -185,3 +185,41 @@ export function shortcutPairs(f, target, locks = [], max = 5) {
 }
 export const deviation = (pts, ref, cum) => { let m = 0, s = 0; for (const p of pts) { const d = nearestOn(p, ref, cum).dist; m = Math.max(m, d); s += d; } return { max: m, avg: s / pts.length }; };
 export { lineLen };
+
+// ---------- סטייה הלוך־חזור ----------
+const nw = (p, f, a, b) => { const j = Math.min(f.pts.length - 1, lowerIdx(f.cum, b) + 1); let best = { dist: Infinity, d: a }; for (let i = Math.max(0, lowerIdx(f.cum, a) - 1); i < j; i++) { const L = f.cum[i + 1] - f.cum[i]; if (!L) continue; const r = projSeg(p, f.pts[i], f.pts[i + 1]); if (r.dist < best.dist) best = { dist: r.dist, d: Math.max(a, Math.min(b, f.cum[i] + r.t * L)) }; } return best; };   // הנקודה הקרובה, רק בחלון קטן
+// שני סמנים שמתרחקים זה מזה לאורך המסלול כל עוד הם על אותה דרך. עוצרים במקום שבו הדרכים נפרדות
+function widen(f, x, y, limit = Infinity, tol = 25) {
+  const at = d => pointAt(f.pts, f.cum, d), log = [{ x, y, g: hav(at(x), at(y)) }], x0 = x; let miss = 0, end = "part";
+  if (log[0].g > tol) return null;
+  for (let u = x, v = y; ;) {
+    u -= 5; if (u <= 0 || v >= f.len - 1) { end = "edge"; break; } if (x0 - u > limit) { end = "limit"; break; }
+    const q = nw(at(u), f, v, Math.min(f.len, v + 30)); if (q.dist > tol) { if (++miss > 3) break; continue; } miss = 0; v = Math.max(v, q.d); log.push({ x: u, y: v, g: q.dist });
+  }
+  const l = log.at(-1); let best = l, c = Infinity; if (end === "part") for (const p of log) if (l.x + 40 >= p.x) { const k = p.g + (p.x - l.x) * .25; if (k < c) { c = k; best = p; } }
+  return { a: best.x, b: best.y, end, went: x0 - best.x };
+}
+function narrow(f, x, y, tol = 25) {           // כמה מהדרך שבין שני הסמנים היא באמת אותה דרך, הלוך וחזור
+  let u = x, v = y, miss = 0, ok = x; while (u + 5 < v && miss <= 3) { u += 5; const q = nw(pointAt(f.pts, f.cum, u), f, Math.max(u, v - 30), v); if (q.dist > tol) { miss++; continue; } miss = 0; v = Math.min(v, q.d); ok = u; } return ok - x;
+}
+// הסטייה שהנקודה d נמצאת עליה, או לידה עד slack: יצאו מהמסלול, חזרו באותה דרך והמשיכו. הליכה שכולה הלוך־חזור היא לא סטייה
+export function spurAt(f, d, slack = 0) {
+  const at = x => pointAt(f.pts, f.cum, x), near = passes(at(d), f.pts, f.cum, Math.max(25, slack)).map(p => p.d), seeds = []; let best = null;
+  for (let i = 0; i + 1 < near.length; i++) for (let k = 0; k <= slack + 10; k += 10) { const x = near[i] + k; if (x >= near[i + 1]) break; const q = nw(at(x), f, Math.max(x + 20, near[i + 1] - k - 40), near[i + 1]); if (q.dist <= 20) { seeds.push([x, q.d]); break; } }
+  for (let k = -80 - slack; k <= 80 + slack; k += 10) if (d + k > 0 && d + k < f.len) seeds.push([d + k, d + k]);
+  for (const [x, y] of seeds) {
+    const w = widen(f, x, y); if (!w || w.end !== "part" || w.a < 30 || w.b > f.len - 30 || w.b - w.a < 60 || d < w.a - slack - 5 || d > w.b + slack + 5) continue;
+    if ((w.went + narrow(f, x, y)) * 2 < (w.b - w.a) * .6) continue; if (!best || w.b - w.a > best.b - best.a) best = { a: w.a, b: w.b };
+  }
+  return best;
+}
+// מחיקה מהאמצע ששומרת על מסלול אחד: הזנב הקטן שנשאר עד המפגש יורד, ושני הצדדים נתפרים לקטע אחד. רק חור גדול נשאר פתוח
+export const SEAM = 60;
+export function cutOut(t, a, b) {
+  const f = flat(t); if (a < 1 || b > f.len - 1) return { t: removeRange(t, a, b), a, b, gap: 0 };
+  const w = widen(f, a, b, 140); if (w && w.end === "part" && w.went <= 80 && w.a > 1 && w.b < f.len - 1) { a = w.a; b = w.b; }
+  const r = range(t.clips, a, b), L = r.clips.slice(0, r.i).filter(c => c.pts.length > 1), R = r.clips.slice(r.j).filter(c => c.pts.length > 1); if (!L.length || !R.length) return { t: setClips(t, [...L, ...R]), a, b, gap: 0 };
+  const p = L.pop(), q = R.shift(), e = p.pts.at(-1), s = q.pts[0], gap = hav(e, s); if (gap > SEAM) return { t: setClips(t, [...L, p, q, ...R]), a, b, gap };
+  if (p.kind === q.kind && !p.orig === !q.orig) return { t: setClips(t, [...L, { ...p, id: uid(), pts: [...p.pts, ...(gap < .5 ? q.pts.slice(1) : q.pts)], ...(p.orig ? { orig: [...p.orig, ...q.orig] } : {}) }, ...R]), a, b, gap: 0 };
+  return { t: setClips(t, [...L, gap < .5 ? p : { ...p, id: uid(), pts: [...p.pts, s] }, q, ...R]), a, b, gap: 0 };
+}

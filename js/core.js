@@ -1,5 +1,5 @@
 // ליבת הממשק: מצב, ציור על המפה, ציר העריכה וכלי הבסיס
-import { dedupe, messy } from "./smart.js"; import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
+import { dedupe, messy, spurAt, cutOut } from "./smart.js"; import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
 import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData, POI, cv, cvc, trailCol, applyLayers } from "./mapbase.js";
 import { lesson, learn, tick, hop, hopValue } from "./teach.js"; import { sheet } from "./sheet.js";
 export const $ = id => document.getElementById(id);
@@ -173,20 +173,28 @@ export const canSplit = t => !!t.srcs?.length || !S.made.has(t.id) || S.splitAll
 export const origLines = t => { const ids = new Set(t.srcs || []); return Object.entries(P().sources).filter(([id]) => ids.has(id)).flatMap(([, s]) => s.segs); };
 function drawSel() {
   const t = T(), f = t && !t.hidden ? M.flat(t) : null, on = f && partial() && S.mode === "edit";
-  setSrc("sel", fc(on ? sub(f, S.sel.a, S.sel.b).map(l => ls(l, { c: t.color })) : []));
+  setSrc("sel", fc(on ? sub(f, S.sel.a, S.sel.b).map(l => ls(l, { c: t.color })) : f && S.pick != null && S.spur && S.mode === "edit" ? sub(f, S.spur.a, S.spur.b).map(l => ls(l, { c: t.color })) : []));
   const show = { a: on ? S.sel.a : f && S.pick != null && S.mode === "edit" ? S.pick : null, b: on ? S.sel.b : null };
   for (const k of ["a", "b"]) {
     if (show[k] == null) { pool[k]?.remove(); pool[k] = null; continue; } const q = G.pointAt(f.pts, f.cum, show[k]);
-    if (!pool[k]) { const el = document.createElement("div"); el.className = "hd"; el.dataset.t = k === "a" ? "א" : "ב"; el.setAttribute("aria-label", k === "a" ? "תחילת הבחירה" : "סוף הבחירה"); const m = pool[k] = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([q[0], q[1]]).addTo(S.map); el.addEventListener("click", e => e.stopPropagation());
-      m.on("drag", () => dragHandle(k, m)); m.on("dragend", () => { S.dragM = null; render(); }); }
+    if (!pool[k]) { const el = document.createElement("div"); el.className = "hd"; el.dataset.t = k === "a" ? "א" : "ב"; el.setAttribute("aria-label", k === "a" ? "תחילת הבחירה" : "סוף הבחירה"); const m = pool[k] = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([q[0], q[1]]).addTo(S.map); let moved = 0; el.addEventListener("click", e => { e.stopPropagation(); if (S.pick != null && Date.now() - moved > 400) { const l = m.getLngLat(); editTap(l, S.map.project(l)); } });   // נגיעה שנייה באותו מקום: המעבר השני
+      m.on("drag", () => dragHandle(k, m)); m.on("dragend", () => { moved = Date.now(); S.dragM = null; if (S.pick != null) S.spur = spurAt(M.flat(T()), S.pick); render(); }); }
     else if (S.dragM !== k) pool[k].setLngLat([q[0], q[1]]);
   }
 }
 // מסלול מעגלי: אחרי נגיעה בקו מופיע לידה כפתור שהופך אותה להתחלה
 let fromM = null; const fromPos = (m, p) => { const q = S.map.project([p[0], p[1]]), w = innerWidth, half = m.getElement().offsetWidth / 2 + 8, up = q.y + 80 > $("panel").getBoundingClientRect().top; m.setLngLat([p[0], p[1]]).setOffset([G.clamp(q.x, half, Math.max(half, w - half)) - q.x, up ? -86 : 44]); };
 function drawFrom() {
-  fromM?.remove(); fromM = null; const t = T(); if (!t || t.hidden || S.mode !== "edit" || S.pick == null || !canStart(t, S.pick)) return; const el = document.createElement("div"), f = M.flat(t); el.className = "nodem one"; el.innerHTML = `<button>${ic("begin")}להתחיל מכאן</button>`;
-  el.onclick = e => { e.stopPropagation(); if (e.target.closest("button")) startAt(S.pick); }; const p = G.pointAt(f.pts, f.cum, S.pick); fromM = new maplibregl.Marker({ element: el }).setLngLat([p[0], p[1]]).addTo(S.map); fromPos(fromM, p);
+  fromM?.remove(); fromM = null; const t = T(); if (!t || t.hidden || S.mode !== "edit" || S.pick == null || !S.spur && !canStart(t, S.pick)) return; const el = document.createElement("div"), f = M.flat(t); el.className = "nodem one"; el.innerHTML = (S.spur ? `<button class="red" data-k="spur">${ic("del")}<b>למחוק את הסטייה · ${km(S.spur.b - S.spur.a)}</b></button>` : "") + (canStart(t, S.pick) ? `<button data-k="begin">${ic("begin")}להתחיל מכאן</button>` : "");
+  el.onclick = e => { e.stopPropagation(); const b = e.target.closest("button"); if (b) b.dataset.k === "spur" ? cutAway(S.spur.a, S.spur.b, true) : startAt(S.pick); }; const p = G.pointAt(f.pts, f.cum, S.pick); fromM = new maplibregl.Marker({ element: el }).setLngLat([p[0], p[1]]).addTo(S.map); fromPos(fromM, p);
+}
+// מחיקת קטע. מהאמצע: שני הצדדים נתפרים למסלול אחד
+export function cutAway(a, b, spur) {
+  const t = T(), f = M.flat(t); hideToast(); const locks = M.locksIn(t, P().waypoints, a, b), go = () => {
+    const x = cutOut(t, a, b), nf = x.t.clips.length ? M.flat(x.t) : null, len = f.len - (nf?.len || 0), mid = a > 1 && b < f.len - 1, open = x.gap > 0; S.spur = null;
+    commit(withTrack(x.t), spur ? "מחיקת סטייה" : "מחיקת קטע", { ghost: sub(f, x.a, x.b), head: x.a, msg: spur ? `הסטייה נמחקה, ${km(len)}. המסלול רציף` : `נמחקו ${km(b - a)}${mid && !open ? ". המסלול רציף" : ""}` });
+    if (open) toast(`נמחקו ${km(b - a)}. נשאר חור של ${mt(x.gap)}`, { act: `${ic("magnet")}לחבר`, fn: () => modes.connect.gap(M.flat(T()).gaps.slice().sort((p, q) => Math.abs(p.d - x.a) - Math.abs(q.d - x.a))[0]), ms: 12000 });
+  }; locks.length ? setMode("confirm", { locks, go }) : go();
 }
 export const inner = (t, d) => d != null && d > 5 && d < M.flat(t).len - 5, canStart = (t, d) => d != null && M.isLoop(t) && d > 5 && d < M.flat(t).len - 5;
 export function startAt(d) {
@@ -284,10 +292,11 @@ export function editTap(ll, pt) {
   }
   if (hit.t.id !== P().active) { activate(hit.t.id); return toast(`עורכים עכשיו את ${esc(hit.t.name)}`, { ms: 2500 }); }
   const c = G.passes(p, hit.f.pts, hit.f.cum, tol).map(x => x.d);
-  if (S.pick == null) { S.sel = null; S.pick = S.head = c[0]; S.tip = true; S.cands = c; render(); toast(canStart(hit.t, S.pick) ? "לבחירת קטע: הקישו גם על הסוף שלו" : "עכשיו הקישו על נקודת הסיום של הקטע", c.length > 1 ? { act: "המעבר השני", fn: () => { const i = (S.cands.indexOf(S.pick) + 1) % S.cands.length; S.pick = S.head = S.cands[i]; render(); } } : {}); }
+  if (S.pick == null) { S.sel = null; S.pick = S.head = c[0]; S.tip = true; S.cands = c; S.spur = null; for (const d of c) if (S.spur = spurAt(hit.f, d, Math.min(tol, 120))) break; render(); toast(S.spur ? "הסטייה מסומנת. לקטע אחר: הקישו על הסוף שלו" : canStart(hit.t, S.pick) ? "לבחירת קטע: הקישו גם על הסוף שלו" : "עכשיו הקישו על נקודת הסיום של הקטע", c.length > 1 ? { act: "המעבר השני", fn: () => { const i = (S.cands.indexOf(S.pick) + 1) % S.cands.length; S.pick = S.head = S.cands[i]; render(); } } : {}); }
   else {
-    const a0 = S.pick, o = c.slice().sort((x, y) => Math.abs(x - a0) - Math.abs(y - a0)).filter(d => Math.abs(d - a0) > 10); if (!o.length) return; let i = 0;
-    const put = () => { S.sel = { a: Math.min(a0, o[i]), b: Math.max(a0, o[i]) }; S.pick = null; S.head = o[i]; if (S.sheet.get() === "fold") S.sheet.set("open"); render(); }; put();
+    const a0 = S.pick, f = hit.f, same = G.hav(G.pointAt(f.pts, f.cum, a0), p) < tol * 1.6, far = d => Math.abs(d - a0) > (same && c.length > 1 ? Math.max(40, tol * 2) : 10), o = c.slice().sort((x, y) => Math.abs(x - a0) - Math.abs(y - a0)).filter(far); let i = 0; if (same && S.spur) { S.sel = { ...S.spur }; S.pick = null; S.head = S.sel.b; hideToast(); if (S.sheet.get() === "fold") S.sheet.set("open"); return render(); } if (!o.length) return;   // נגיעה שנייה באותו מקום: הכוונה למעבר השני, לא לכמה מטרים הלאה
+    const snap = (a, b) => { const w = Math.min(tol, 120), s = spurAt(f, (a + b) / 2) || spurAt(f, a, w); return s && Math.abs(s.a - a) < w * 2 + 40 && Math.abs(s.b - b) < w * 2 + 40 ? s : { a, b }; };
+    const put = () => { S.sel = snap(Math.min(a0, o[i]), Math.max(a0, o[i])); S.pick = null; S.head = o[i]; if (S.sheet.get() === "fold") S.sheet.set("open"); render(); }; put();
     if (o.length > 1) toast("המסלול עובר כאן יותר מפעם אחת", { act: "המעבר השני", fn: () => { i = (i + 1) % o.length; put(); }, ms: 8000 }); else hideToast();
   }
 }
