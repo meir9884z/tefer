@@ -1,5 +1,5 @@
 // כלים חכמים: ניקוי GPS, חפיפות ומפגשים, קיצור לפי מרחק
-import { hav, nearestOn, passes, pointAt, projSeg, lineLen } from "./geo.js"; import { flat, removeRange } from "./model.js";
+import { hav, nearestOn, passes, pointAt, projSeg, lineLen } from "./geo.js"; import { flat, removeRange, cutJoin, reverseTrack, revClips, joinOptions } from "./model.js";
 const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1] || 0; };
 
 export function gpsIssues(pts) {
@@ -120,6 +120,31 @@ export function joiner(A, B, tol = 30) {
   // ways: הסדר והכיוון שבודקים. בלי הגבלה בודקים את כל הארבעה
   const best = (pairs, ways = [[false, false], [true, false], [false, true], [true, true]]) => { let top = null; for (const [rev, before] of ways) for (const [a, b] of pairs(rev, before)) { const q = cost(rev, before, a, b); if (ok(q) && (!top || q.c < top.c)) top = { ...q, rev, before, a, b }; } return top; };
   return { cost, best, ends };
+}
+// כמה מסלולים למסלול אחד. fixed = הסדר נקבע ביד, ורק הכיוון ומקום המעבר מחושבים. first = המסלול ששומרים על הכיוון שלו
+// מחזיר את החלקים לפי סדר ההליכה: { id, rev, clips }
+const TR = new WeakMap(), turned = t => { let r = TR.get(t.clips); if (!r) TR.set(t.clips, r = reverseTrack(t)); return r; };
+function attach(acc, t, ways) {
+  const fa = flat(acc), fb = flat(t), J = joiner(fa, fb), ms = meets(fa, fb), of = i => flat({ clips: acc.clips.filter(c => c._of === acc.clips.at(i)._of) }).len, lo = fa.len - of(-1) * .9, hi = of(0) * .9;
+  // לא חותכים כל כך הרבה עד שמסלול שכבר חובר נעלם
+  let q = J.best((r, k) => [J.ends(r, k), ...ms.filter(m => k ? m.a <= hi : m.a >= lo).flatMap(m => m.bs.map(d => [m.a, d])).filter(p => J.cost(r, k, ...p).lost <= 250)], ways);   // מהסוף להתחלה. חותכים רק חזרה על אותה דרך, או קצה קטן שמעבר למפגש
+  if (!q) { const o = joinOptions(acc, t).find(o => !ways || ways.some(w => w[0] === o.rev && w[1] === o.before)), [a, b] = J.ends(o.rev, o.before); q = { rev: o.rev, before: o.before, a, b, c: o.gap * 1.5 }; }
+  const B = q.rev ? turned(t) : t, b = q.rev ? fb.len - q.b : q.b, r = q.before ? cutJoin(B, b, acc, q.a) : cutJoin(acc, q.a, B, b);
+  return { acc: { clips: [...r.a, ...r.b] }, c: q.c, rev: q.rev };
+}
+export function chain(list, { fixed = false, first } = {}) {
+  const T = list.map(t => ({ clips: t.clips.map(c => ({ ...c, _of: t.id })) })), all = [];
+  const run = (acc, rest, revs, c) => {
+    while (rest.length) {
+      let top = null; for (const i of fixed ? rest.slice(0, 1) : rest) { const r = attach(acc, T[i], fixed ? [[false, false], [true, false]] : undefined); if (!top || r.c < top.c) top = { ...r, i }; }
+      acc = top.acc; c += top.c; revs[list[top.i].id] = top.rev; rest = rest.filter(i => i !== top.i);
+    }
+    all.push({ acc, revs, c });
+  };
+  const idx = list.map((_, i) => i); if (fixed) { run(T[0], idx.slice(1), { [list[0].id]: false }, 0); run(turned(T[0]), idx.slice(1), { [list[0].id]: true }, 5); } else for (const i of list.length > 5 ? [0] : idx) run(T[i], idx.filter(j => j !== i), { [list[i].id]: false }, 0);
+  const o = all.sort((a, b) => a.c - b.c)[0]; let clips = o.acc.clips, flip = !fixed && o.revs[first] ? true : false; if (flip) clips = revClips(clips);
+  const out = []; for (const { _of, ...c } of clips) { const p = out[out.length - 1]; if (p?.id === _of) p.clips.push(c); else out.push({ id: _of, rev: o.revs[_of] !== flip, clips: [c] }); }
+  return out;
 }
 // לולאות ושלוחות: זוגות מרחקים שבהם המסלול חוזר כמעט לאותה נקודה
 export function selfMeets(f, tol = 25, min = 250) {

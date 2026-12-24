@@ -105,10 +105,10 @@ export function initMap(map) {
   map.addLayer({ id: "trk-a", type: "symbol", source: "trk", filter: act, minzoom: 9.5, layout: { "symbol-placement": "line", "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 10, 60, 14, 90], "icon-size": ["interpolate", ["linear"], ["zoom"], 10, .7, 14, 1], "icon-rotation-alignment": "map", "icon-image": "tf-dir", "icon-allow-overlap": true, "icon-ignore-placement": true }, paint: { "icon-opacity": op } });
   map.addLayer({ id: "km", type: "symbol", source: "km", layout: { "icon-image": ["get", "i"], "icon-padding": 1, "icon-rotation-alignment": "viewport", "icon-pitch-alignment": "viewport", "symbol-sort-key": ["get", "z"] }, paint: { "icon-opacity": ["get", "op"] } });
   document.fonts?.load("600 10px Heebo").then(() => { for (const k of kmI) kmIcon(k, true); }, () => {});
-  map.addLayer({ id: "spots", type: "circle", source: "spots", paint: { "circle-radius": 8, "circle-color": ["coalesce", ["get", "c"], "#dc2626"], "circle-opacity": .85, "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
+  map.addLayer({ id: "spots", type: "circle", source: "spots", paint: { "circle-radius": 6, "circle-color": ["coalesce", ["get", "c"], "#dc2626"], "circle-opacity": .85, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
   map.addLayer({ id: "ends", type: "symbol", source: "ends", layout: { "icon-image": ["get", "i"], "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-rotation-alignment": "viewport", "symbol-sort-key": ["get", "z"] } });
   map.on("zoom", () => { const f = endsF(); if (f && twin(f) !== S.twin) drawEnds(); if (kmKey() !== kmK) drawKm(); });
-  map.addLayer({ id: "head", type: "circle", source: "head", paint: { "circle-radius": 7.5, "circle-color": "#111827", "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
+  map.addLayer({ id: "head", type: "circle", source: "head", paint: { "circle-radius": 6.5, "circle-color": "#111827", "circle-stroke-color": "#fff", "circle-stroke-width": 2.5 } });
   S.ready = true;
 }
 // ---------- מספרי קילומטרים: חרוז לבן קטן על הקו. בזום רחוק מדלגים, כדי שלא יצטופפו ----------
@@ -253,7 +253,7 @@ export function render(animate) {
   S.same = S.mode; cutEdge(); S.onRender?.(); renderMap(); m?.draw?.(); S.sheet?.sync(); tick();
 }
 function renderChips() {
-  const p = P(); $("tracks").innerHTML = (p.tracks.length ? `<button class="chipt glass fresh" data-track="new" title="מנקה את המסך. מה שפתוח עכשיו נשמר בפרויקטים שלי">${ic("page")}מסלול חדש</button>` : "") + p.tracks.map(t => `<button class="chipt glass ${t.hidden ? "off" : ""}" style="--c:${t.color}" data-track="${t.id}" aria-pressed="${t.id === p.active}"><i></i><span>${esc(t.name)}</span>${t.id === p.active ? ic("more") : ""}</button>`).join("") + (p.tracks.length > 1 ? `<button class="chipt glass" data-track="all">${ic("list")}כל המסלולים</button>` : "") + (p.tracks.length ? `<button class="chipt glass" data-track="+" aria-label="הוספת מסלול">${ic("plus")}הוספה</button>` : "");
+  const p = P(); $("tracks").innerHTML = (p.tracks.length ? `<button class="chipt glass fresh" data-track="new" title="מנקה את המסך. מה שפתוח עכשיו נשמר בפרויקטים שלי">${ic("page")}מסלול חדש</button>` : "") + p.tracks.filter(t => !(t.hidden && t.used)).map(t => `<button class="chipt glass ${t.hidden ? "off" : ""}" style="--c:${t.color}" data-track="${t.id}" aria-pressed="${t.id === p.active}"><i></i><span>${esc(t.name)}</span>${t.id === p.active ? ic("more") : ""}</button>`).join("") + (p.tracks.length > 1 ? `<button class="chipt glass" data-track="all">${ic("list")}כל המסלולים</button>` : "") + (p.tracks.length ? `<button class="chipt glass" data-track="+" aria-label="הוספת מסלול">${ic("plus")}הוספה</button>` : "");
   if (p.active !== S.chip) { const first = S.chip === undefined; S.chip = p.active; $("tracks").querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: first || reduce() ? "auto" : "smooth" }); }
 }
 new ResizeObserver(() => { const h = $("panel").offsetHeight; document.documentElement.style.setProperty("--panel-h", `calc(${h}px + var(--edge) - .5rem)`); cutEdge(); if ($("panel").classList.contains("moving")) return; document.body.classList.toggle("tall", h > innerHeight * .5); S.refit?.(); }).observe($("panel"));

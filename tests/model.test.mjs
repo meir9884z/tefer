@@ -92,3 +92,16 @@ test("ניקוי כפילויות: מסלול רגיל, פיתולים צפופ�
   const l = tr(xy([[0, 0], [1000, 0], [1000, 1000], [0, 1000], [0, 0]])); near(S.dedupe(l).saved, 0, 20); const v = S.dedupe(tr(xy([[0, 0], [1000, 0], [1000, 400], [1000, 0], [2000, 0]]))); near(v.saved, 0, 1); assert.equal(v.thrice, 0);
 });
 test("ניקוי כפילויות: הלוך ושוב נשאר הלוך, בכיוון המקורי", () => { const a = xy([[0, 0], [2000, 0]]), q = S.dedupe(tr([...a, ...a.slice().reverse()])), f = M.flat({ clips: q.clips }); near(f.len, 2000, 60); assert.ok(hav(f.pts[0], at(0, 0)) < 1); assert.equal(q.thrice, 0); });
+test("חיבור שלושה מסלולים: סדר, כיוון ורציפות, בלי לאבד או להכפיל", () => {
+  const T = (id, l) => ({ id, clips: [M.mkClip("rec", xy(l))] }), a = T("a", [[0, 0], [2000, 0]]), b = T("b", [[4000, 0], [2010, 0]]), c = T("c", [[4000, 10], [4000, 3000]]);
+  const r = S.chain([b, c, a], { first: "a" }); assert.deepEqual(r.map(p => [p.id, p.rev]), [["a", false], ["b", true], ["c", false]]); near(M.flat({ clips: r.flatMap(p => p.clips) }).len, 7000, 60);
+  const f = S.chain([c, b, a], { fixed: true }); assert.deepEqual(f.map(p => [p.id, p.rev]), [["c", true], ["b", false], ["a", true]]);
+  const g = S.chain([a, c, b], { fixed: true }); assert.deepEqual(g.map(p => p.id), ["a", "c", "b"]);
+});
+test("חיבור שלושה מסלולים שנפגשים באמצע: עוברים בדיוק במפגש", () => {
+  const T = (id, l) => ({ id, clips: [M.mkClip("rec", xy(l))] }), r = S.chain([T("a", [[0, 0], [3000, 0]]), T("b", [[2900, -100], [2900, 3000]]), T("c", [[2800, 2900], [6000, 2900]])], { first: "a" });
+  assert.deepEqual(r.map(p => p.id), ["a", "b", "c"]); const f = M.flat({ clips: r.flatMap(p => p.clips) }); near(f.len, 2900 + 2900 + 3100, 80); assert.equal(f.gaps.length, 0);
+});
+test("חיבור הוא מהסוף להתחלה: מסלול שחוצה מסלול אחר באמצע לא נחתך", () => {
+  const T = (id, l) => ({ id, clips: [M.mkClip("rec", xy(l))] }), r = S.chain([T("a", [[0, 0], [4000, 0]]), T("b", [[2000, -2000], [2000, 2000]])], { first: "a" }); near(r.reduce((s, p) => s + M.flat(p).len, 0), 8000, 40);
+});

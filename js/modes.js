@@ -13,11 +13,11 @@ const COL = { line: "#111827", trail: "#0b6bcb", get gentle() { return cvc("#158
 modes.connect = {
   gap(g) { const t = T(), k = g.clip, X = { ...t, clips: t.clips.slice(0, k) }, Y = { ...t, clips: t.clips.slice(k) }; link({ X, Y, x: M.flat(X).len, y: 0, title: "חיבור לפי שבילים" }, (E, c) => commit(withTrack(M.setClips(t, [...E.a, c, ...E.b])), "חיבור פער", { msg: "החלקים חוברו" })); },
   enter(o) { C = { vias: [], past: [], next: [], opts: [], on: null, others: [], ...o }; if (C.ends) S.hideEdit = true; S.wide = () => { const l = C?.opts.filter(o => o.st === "ok" && o.kind !== "other").map(o => o.line); if (l?.length && !C.moved) fit(l); }; if (C.aim) { return void S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); } compute(); if (C.to) fit([[C.from, C.to]], 15); else fit([[C.from, C.from]], 14); S.map.once("dragstart", C.stop = () => { if (C) C.moved = true; S.refit = null; }); },
-  leave() { token++; S.map.off("dragstart", C.stop); S.hideEdit = false; C = S.refit = null; },
+  leave() { if (C.pen) { S.map.dragPan.enable(); S.map.dragRotate.enable(); document.body.dataset.pen = ""; } token++; S.map.off("dragstart", C.stop); S.hideEdit = false; C = S.refit = null; },
   html() {
-    if (C.aim) return exitHtml();
+    if (C.aim) return exitHtml(); if (C.pen) return { head: head("ציור ביד", C.hand?.length ? km(C.opts.find(x => x.key === "hand")?.len || 0) : "", { ok: "חיבור", okDis: !C.hand?.length, extra: backFwd(C.past.length, C.next.length) }), body: penHtml("ציירו מהנקודה הירוקה לאדומה") };
     const o = C.opts.find(x => x.key === C.on && x.st === "ok"), ter = C.opts.some(x => x.kind === "terrain" && x.st === "ok");
-    return { head: head(C.title, C.sub || "", { ok: C.okl || "חיבור", okDis: !o, extra: C.ends || C.past.length || C.next.length ? backFwd(C.past.length, C.next.length) : "" }), body: `<div class="cards">${C.opts.map(card).join("")}</div>${o?.why ? `<div class="tip">${o.why}</div>` : ""}${o ? warns(o) : ""}${o && o.kind !== "trail" && C.q && !C.q.cliffs ? `<div class="warn">אין לנו נתוני מצוקים באזור הזה. ההצעה לא יודעת להימנע ממצוק. בדקו בקווי הגובה.</div>` : ""}
+    return { head: head(C.title, C.sub || "", { ok: C.okl || "חיבור", okDis: !o, extra: C.to || C.past.length || C.next.length ? backFwd(C.past.length, C.next.length) : "" }), body: `<div class="cards">${C.opts.map(card).join("")}</div>${o?.why ? `<div class="tip">${o.why}</div>` : ""}${o ? warns(o) : ""}${o && o.kind !== "trail" && C.q && !C.q.cliffs ? `<div class="warn">אין לנו נתוני מצוקים באזור הזה. ההצעה לא יודעת להימנע ממצוק. בדקו בקווי הגובה.</div>` : ""}
       ${C.to ? `<p class="note">${C.vias.length ? `${n(C.vias.length)} נקודות מעבר. גררו אותן כדי לשנות, הקשה מסירה.` : C.ends ? "אפשר לגרור את ״מכאן״ ו״לכאן״ לאורך המסלול, או להקיש על המפה כדי לעבור במקום מסוים." : "רוצים לעבור במקום מסוים? הקישו עליו במפה."}</p>` : ""}${ter ? `<p class="note">ניתוח השטח מבוסס על מודל גובה ברזולוציה של כ־30 מ׳ ועל מצוקים, מים ומבנים ממופים. מצוק קטן, גדר או סבך לא יופיעו בו.${C.q?.miss ? " חלק ממפת השבילים לא נטען." : ""}</p>` : ""}` };
   },
   draw() {
@@ -28,20 +28,33 @@ modes.connect = {
     if (C.ends) { const c = C, b = csnap(); pair(c.ends, (w, d, q) => { token++; Object.assign(c.ends, q); c.from = q.from; c.to = q.to; setSrc("alts", fc([])); }, () => { c.sub = `${km(c.ends.gap)} בקו אווירי`; c.touched = false; if (b.ends.x !== c.ends.x || b.ends.y !== c.ends.y) { c.past.push(b); c.next = []; } compute(); }); }
     C.vias.forEach((v, i) => { const el = document.createElement("div"); el.className = "via"; const m = mark(v, el, { draggable: true }); el.onclick = e => { e.stopPropagation(); vias(C.vias.filter((_, j) => j !== i)); }; m.on("dragend", () => { const l = m.getLngLat(); vias(C.vias.map((v, j) => j === i ? [l.lng, l.lat] : v)); }); });
   },
-  tap(ll, pt) { const h = S.map.queryRenderedFeatures([[pt.x - 9, pt.y - 9], [pt.x + 9, pt.y + 9]], { layers: ["alts-l", "alts-d"] })[0]; if (h && h.properties.key !== C.on) { C.on = h.properties.key; C.touched = true; return render(); } if (C.aim) return exitFrom([ll.lng, ll.lat], false); if (C.to && C.vias.length < 8) vias([...C.vias, [ll.lng, ll.lat]]); },
+  tap(ll, pt) { if (C.pen) { if (Date.now() - (C.stroke || 0) > 350) handAdd([[ll.lng, ll.lat]]); return; } const h = S.map.queryRenderedFeatures([[pt.x - 9, pt.y - 9], [pt.x + 9, pt.y + 9]], { layers: ["alts-l", "alts-d"] })[0]; if (h && h.properties.key !== C.on) { C.on = h.properties.key; C.touched = true; return render(); } if (C.aim) return exitFrom([ll.lng, ll.lat], false); if (C.to && C.vias.length < 8) vias([...C.vias, [ll.lng, ll.lat]]); },
   undo() { cback(C.past, C.next); }, redo() { cback(C.next, C.past); },
   acts: {
     async me() { const c = C; if (c.busy) return; c.busy = true; render(); try { const p = await locate(); if (C === c) exitFrom(p, true); } catch (e) { if (C === c) { c.busy = false; render(); toast(e.message + ". אפשר גם ללחוץ על המפה", { err: true }); } } },
     send() { const p = C.from; setMode("dest", { p: [p[0], p[1]] }); },
-    pick(e) { const o = C.opts.find(x => x.key === e.dataset.key); if (o?.st === "ok") { C.on = o.key; C.touched = true; render(); } },
-    async ok(e) { const o = C.opts.find(x => x.key === C.on); if (!o) return; e.disabled = true; e.innerHTML = spin; const my = C, pts = o.pts || await withElevation(o.line, C.from, C.to).catch(() => o.line.map(p => [p[0], p[1], null, null])); if (C !== my) return; my.done(M.mkClip(o.clip || o.kind, pts), o); if (S.mode === "connect" && C === my) closeMode(); },
+    pen() { connPen(true); }, close() { C.pen ? connPen(false) : C.back ? C.back() : closeMode(); },
+    pick(e) { const o = C.opts.find(x => x.key === e.dataset.key); if (o?.key === "hand" && C.on === "hand") return connPen(true); if (o?.st === "ok") { C.on = o.key; C.touched = true; render(); } },
+    async ok(e) { const o = C.opts.find(x => x.key === (C.pen ? "hand" : C.on)); if (!o?.line) return; e.disabled = true; e.innerHTML = spin; const my = C, pts = o.pts || await withElevation(o.line, C.from, C.to).catch(() => o.line.map(p => [p[0], p[1], null, null])); if (C !== my) return; my.done(M.mkClip(o.clip || o.kind, pts), o); if (S.mode === "connect" && C === my) closeMode(); },
   },
 };
-const csnap = () => ({ vias: C.vias, ends: C.ends && { ...C.ends } });
-function cback(from, to) { if (!from.length) return; to.push(csnap()); const s = from.pop(); C.vias = s.vias; if (s.ends) { Object.assign(C.ends, s.ends); C.from = s.ends.from; C.to = s.ends.to; C.sub = `${km(s.ends.gap)} בקו אווירי`; C.touched = false; } compute(); }
+// ציור ביד בין שני הקצוות. כל קו שמציירים מתווסף, והסוף נסגר בקו ישר אל הנקודה הכי קרובה
+const facing = (p, a, b) => G.hav(p[0], b) + G.hav(p.at(-1), a) < G.hav(p[0], a) + G.hav(p.at(-1), b) ? p.slice().reverse() : p;
+function handOpt(c) { const h = (c.hand || []).flat(), o = { key: "hand", kind: "hand", clip: "free", title: "ציור ביד", c: "#0e7490", st: "draw", h: 0 }; if (h.length) { o.line = [c.from, ...h, c.to].map(p => p.slice(0, 2)); o.len = G.lineLen(o.line); o.st = "ok"; } return o; }
+async function handSet(on = true) { const c = C, i = c.opts.findIndex(o => o.key === "hand"), o = handOpt(c); if (i < 0) return; c.opts[i] = o; if (o.st === "ok") { if (on) { c.on = "hand"; c.touched = true; } render(); await dress(o); } else if (c.on === "hand") { c.on = null; c.touched = false; choose(c); } if (C === c) render(); }
+function handAdd(pts) { const c = C; if (!c.hand?.length) pts = facing(pts, c.from, c.to); c.past.push(csnap()); c.next = [];
+  if (c.ends) { const E = c.ends, s = [...(c.hand || []).flat(), ...pts], a = nearEnd(s[0], E.fx), b = nearEnd(s.at(-1), E.fy); Object.assign(E, M.cutJoin(E.X, Math.max(a.d, E.fx.len * .1), E.Y, Math.min(b.d, E.fy.len * .9))); c.from = E.from; c.to = E.to; c.stale = true; }
+  c.hand = [...(c.hand || []), pts]; handSet(); }
+function connPen(on) { const c = C; c.pen = on; document.body.dataset.pen = on ? "pen" : ""; S.map.dragPan[on ? "disable" : "enable"](); S.map.dragRotate[on ? "disable" : "enable"](); if (on) { c.moved = true; S.refit = null; fit([[c.from, ...(c.hand || []).flat(), c.to]], 17); } else if (c.stale) { c.stale = false; c.keep = c.hand?.length ? "hand" : null; compute(); } render(); }
+// מי מצייר עכשיו: מסך החיבור של כמה מסלולים, או מסך הדרכים
+const pen = () => S.mode === "multi" && penLink() ? { from: penLink().from, to: penLink().to, had: (Mj.hand[Mj.pen] || []).flat(), add: penAdd, mark: () => Mj.stroke = Date.now() } : S.mode === "connect" && C?.pen ? { from: C.from, to: C.to, had: (C.hand || []).flat(), add: handAdd, mark: () => C.stroke = Date.now() } : null;
+const penHtml = t => `<div class="tip"><span>${t}, או הקישו נקודה אחר נקודה. הקצוות מתחברים לבד.</span></div><p class="note">${mouse.matches ? "להזזת המפה: גוררים בכפתור הימני, או עם מקש הרווח." : "שתי אצבעות מזיזות את המפה."}</p>`;
+const csnap = () => ({ hand: C.hand, vias: C.vias, ends: C.ends && { ...C.ends } });
+function cback(from, to) { if (!from.length) return; to.push(csnap()); const s = from.pop(); C.vias = s.vias; C.hand = s.hand; if (s.ends) { Object.assign(C.ends, s.ends); C.from = s.ends.from; C.to = s.ends.to; C.sub = `${km(s.ends.gap)} בקו אווירי`; C.touched = false; } if (C.pen) return handSet(); compute(); }
 const vias = v => { C.past.push(csnap()); C.next = []; C.vias = v; compute(); };
 function card(o) {
   if (o.st === "wait") return `<div class="opt" style="--c:${o.c}"><h5><i></i>${o.title}</h5><p>${spin} ${o.msg || "מחשב…"}</p>${o.kind === "terrain" ? '<span class="big n" data-prog></span>' : ""}</div>`;
+  if (o.st === "draw") return `<button class="opt" data-act="pen" style="--c:${o.c}"><h5><i></i>${o.title}</h5><span class="hdraw">${ic("pen")}</span><p>מציירים על המפה איפה לעבור, והקצוות מתחברים לבד</p></button>`;
   if (o.st === "err") return `<div class="opt err" style="--c:${o.c}"><h5><i></i>${o.title}</h5><p>${o.msg}</p></div>`;
   const r = o.rep, tags = [];
   if (o.best) tags.push('<span class="tag g">מומלץ</span>'); if (r?.cliffs && o.kind === "line") tags.push('<span class="tag r">חוצה מצוק</span>'); if (o.kind === "terrain") tags.push('<span class="tag w">לא מאומת</span>'); if (r?.mil > 40) tags.push('<span class="tag r">שטח אש</span>'); if (o.ov > .3) tags.push(`<span class="tag">${n(Math.round(o.ov * 100) + "%")} באותו שביל</span>`);
@@ -66,6 +79,7 @@ async function compute() {
   const my = ++token, c = C, live = () => my === token && C === c, stops = c.to ? [c.from, ...c.vias, c.to] : [c.from], D = G.lineLen(stops); c.here = false; c.on = c.keep || null; c.q = null;
   const O = c.opts = [];
   if (c.to) { O.push({ key: "trail", kind: "trail", title: "בשבילים", c: COL.trail, st: "wait", msg: "מחפש שבילים…" }); }
+  if (c.to) O.push(handOpt(c));
   O.push({ key: "gentle", kind: "terrain", title: c.to ? "בשטח, מתון" : "הדרך המתונה", c: COL.gentle, st: "wait", msg: "קורא את השטח…" }, { key: "direct", kind: "terrain", title: c.to ? "בשטח, ישיר" : "הדרך הקצרה", c: COL.direct, st: "wait", msg: "קורא את השטח…" });
   if (c.to) O.push({ key: "line", kind: "line", title: "קו ישר", c: COL.line, st: "ok", line: stops, len: D, h: G.walkHours(D, 0, 0, S.pace) });
   if (!c.vias.length) (c.others || []).forEach((x, i) => O.push({ key: "o" + i, kind: "other", clip: x.kind, title: x.title, c: x.color || COL.other, st: "ok", line: x.pts, pts: x.pts, len: G.lineLen(x.pts), h: 0 }));
@@ -148,17 +162,36 @@ modes.draw = {
       body: `<div class="seg" role="group" aria-label="איך הקו עובר">${DM.map(([k, i, l]) => `<button data-act="mode" data-v="${k}" aria-pressed="${D.mode === k}">${ic(i)}${l}</button>`).join("")}</div>${t && !D.fresh ? `<div class="chips" ${D.edit || !D.legs.length ? "" : 'style="visibility:hidden"'}><button class="chip" style="--c:var(--stop)" data-act="end" data-v="end" aria-pressed="${D.end === "end"}"><i></i>להמשיך מהסוף</button><button class="chip" style="--c:var(--go)" data-act="end" data-v="start" aria-pressed="${D.end === "start"}"><i></i>מההתחלה</button>${D.past.length ? "" : `<button class="chip" data-act="end" data-v="new" aria-pressed="${D.end === "new"}">מסלול נוסף</button>`}</div>` : ""}${notes()}` };
   },
   draw() { const c = dcol(); setSrc("draft", fc(real().map(l => ls(l.pts, { c })))); setSrc("alts", fc(D.legs.filter(l => l.kind === "gap").map(l => ls(l.pts, { c: "#b3195a", on: false, dash: true })))); overlay.forEach(m => m.remove()); overlay.length = 0; endLabel();
-    setSrc("spots", fc(nodes().map((p, i, a) => i && D.legs[i]?.soft ? null : ptf(p, { c: !i ? "#15803d" : D.edit && i === a.length - 1 ? "#b91c1c" : c })).filter(Boolean))); if (picked() != null) nodeMenu(picked()); },
+    setSrc("spots", fc(nodes().map((p, i, a) => i && D.legs[i]?.soft ? null : ptf(p, { c: !i ? "#15803d" : D.edit && i === a.length - 1 ? "#b91c1c" : c })).filter(Boolean))); if (picked() != null) nodeMenu(picked()); else dockPill(); },
   tap(ll) { if (Date.now() - (D.stroke || 0) <= 350 || D.hand && D.mode === "free") return; if (D.busy) return; const p = [ll.lng, ll.lat], tol = mpp(p[1]) * 20; if (picked() != null) { D.pick = null; return render(); } let b = null; nodes().forEach((q, i) => { const m = G.hav(p, q); if (shown(i) && m <= tol && (!b || m < b.m)) b = { i, m }; }); if (b) { D.pick = { i: b.i, legs: D.legs }; hideToast(); return render(); } if (D.edit && hitLine(p, 14)) return toast("כדי להזיז את הקו: לחיצה ארוכה עליו, ואז גרירה", { ms: 3500 }); addLeg(p); },
   undo() { if (D.busy || !D.past.length) return; D.pick = null; D.next.push(snap()); Object.assign(D, D.past.pop()); render(); }, redo() { if (D.busy || !D.next.length) return; D.past.push(snap()); Object.assign(D, D.next.pop()); render(); },
   acts: {
     mode(e) { D.modeSet = 1; D.pick = null; D.mode = e.dataset.v; localStorage.setItem("tf_draw", D.mode); setDrag(); say(); render(); }, end(e) { const v = e.dataset.v, was = D.edit; D.end = v; D.edit = v !== "new"; if (was !== D.edit) { D.past = []; D.next = []; D.legs = []; anchor(); } render(); },
-    async ok() {
-      const d = D, t = T(); d.busy = 1; render(); const clips = await clipsOf(d.legs); if (D !== d) return;
+    async ok(e, to) {
+      const d = D, t = T(); d.busy = 1; render(); let clips = await clipsOf(d.legs); if (D !== d) return; if (to) { clips = await dockJoin(clips, to); if (D !== d) return; return dockSave(clips, to, d, t); }
       if (d.edit) commit(withTrack(M.setClips(t, clips)), "עריכת הקו", { msg: "המסלול עודכן" }); else { const r = addTrack(`מסלול ${P().tracks.length + 1}`, clips); S.made.add(r.t.id); commit(r.p, "מסלול חדש", { head: 0 }); } closeMode();
     },
   },
 };
+// סוף השרטוט קרוב למסלול אחר: כפתור על המפה שמחבר ביניהם מיד, בקו ישר
+function dockTarget() {
+  if (!D.past.length || D.busy || !D.legs.length) return null; const e = tail(), me = D.edit ? T().id : null; let b = null; if (!e) return null;
+  for (const t of P().tracks) { if (t.hidden || t.id === me) continue; const f = M.flat(t); let q = nearEnd(e, f); if (q.dist <= 1500 && (!b || q.dist < b.dist)) b = { ...q, id: t.id }; } return b;
+}
+function nearEnd(e, f) { const q = G.nearestOn(e, f.pts, f.cum); for (const [d, p] of [[0, f.pts[0]], [f.len, f.pts.at(-1)]]) { const m = G.hav(e, p); if (m < q.dist * 1.3 + 30) return { d, p, dist: m }; } return { d: q.d, p: G.pointAt(f.pts, f.cum, q.d), dist: q.dist }; }
+function dockPill() {
+  const q = dockTarget(); if (!q) return; const t = byId(q.id), el = document.createElement("button"); el.className = "dockp"; el.style.setProperty("--c", t.color); el.innerHTML = `${ic("join")}<span>לחבר לכאן${q.dist > M.GAP ? ` · ${km(q.dist)}` : ""}</span>`; el.setAttribute("aria-label", `לחבר את סוף הקו אל ${t.name}`);
+  el.onclick = e => { e.stopPropagation(); el.disabled = true; modes.draw.acts.ok(null, q); }; const up = S.map.project([q.p[0], q.p[1]]).y > 190; mark(q.p, el, { anchor: up ? "bottom" : "top", offset: [0, up ? -9 : 9] }); if (q.dist > 5) { const s = D.legs.filter(l => l.kind === "gap").map(l => ls(l.pts, { c: "#b3195a", on: false, dash: true })); setSrc("alts", fc([...s, ls([tail(), q.p], { c: "#b3195a", on: false, dash: true })])); }
+}
+async function dockJoin(clips, q) {           // ממשיכים על המסלול השני לצד הארוך יותר
+  const t = byId(q.id), L = M.flat(t).len, start = atStart(), back = q.d > L / 2, Y = start ? (back ? t : M.reverseTrack(t)) : back ? M.reverseTrack(t) : t, y = start ? Math.max(q.d, L - q.d) : Math.min(q.d, L - q.d), A = { clips }, r = start ? M.cutJoin(Y, y, A, 0) : M.cutJoin(A, M.flat(A).len, Y, y);
+  const c = r.gap > 3 ? [M.mkClip("line", await withElevation([r.from.slice(0, 2), r.to.slice(0, 2)], r.from, r.to).catch(() => [r.from, r.to].map(p => [p[0], p[1], p[2] ?? null, null])))] : []; return [...r.a, ...c, ...r.b];
+}
+function dockSave(clips, q, d, t) {
+  const o = byId(q.id), msg = `חובר אל ${esc(o.name)}`; let p;
+  if (d.edit) p = withTrack({ ...M.setClips(t, clips), name: [...new Set(`${t.name} + ${o.name}`.split(" + "))].join(" + "), srcs: [...new Set([...(t.srcs || []), ...(o.srcs || [])])] }); else { const r = addTrack(o.name, clips, P(), { srcs: o.srcs || [] }); p = r.p; S.made.add(r.t.id); }
+  commit({ ...p, tracks: p.tracks.filter(x => x.id !== o.id) }, "חיבור מסלולים", { head: 0, msg }); closeMode(); fit([M.flat(T()).pts]);
+}
 async function clipsOf(legs) {                // מה שלא נגעו בו נשמר בדיוק כמו שהיה, עם הגבהים והזמנים
   const out = []; let gap = true; for (const l of legs) { if (l.kind === "gap") { gap = true; continue; } const p = out.at(-1); if (l.clip) out.push(l.clip); else if (p && !gap && p.fresh && p.kind === l.kind) p.pts.push(...l.pts.slice(1)); else out.push({ fresh: true, kind: l.kind, pts: l.pts.slice() }); gap = false; }
   const near = (c, i) => c && !c.fresh && c.pts.at(i)[2] != null ? c.pts.at(i) : null;
@@ -309,24 +342,25 @@ export function bindFree(el) {
   let s = null, g = null, tm = 0; const ids = new Set(), ll = e => { const r = el.getBoundingClientRect(), q = S.map.unproject([e.clientX - r.left, e.clientY - r.top]); return [q.lng, q.lat]; };
   const show = p => { const need = G.hav(g.p0 ||= g.p, p) * 1.6; if (!g.c || need > g.R) { g.R = need * 1.3; g.c = carve(g.h, g.R); } const { h, L } = g.c, [a, b] = around(h, L), c = dcol(), cut = h.leg != null ? [h.leg] : [h.node - 1, h.node]; setSrc("km", fc([])); setSrc("draft", fc(L.filter((l, i) => l.kind !== "gap" && !cut.includes(i)).map(l => ls(l.pts, { c })))); setSrc("alts", fc([...cut.map(i => L[i]).filter(Boolean).map(l => ls(l.pts, { c: "#9ca3af", on: false, dash: false })), ...[a, b].filter(Boolean).map(q => ls([q, p], { c: "#b3195a", on: false, dash: true }))])); if (!g.m) { const e = document.createElement("div"); e.className = "grabm"; g.m = mark(p, e); } g.m.setLngLat(p); };
   const grab = () => { s = null; g.on = true; if (picked() != null) { D.pick = null; render(); } D.stroke = Date.now(); S.map.dragPan.disable(); try { navigator.vibrate?.(14); } catch {} show(g.p); }, cancel = () => { clearTimeout(tm); s = null; if (g) { g = null; if (D) render(); } };
-  let pan = null, space = false; const drawing = () => S.mode === "draw" && D, held = v => { space = v; document.body.classList.toggle("spc", v); };
+  let pan = null, space = false; let hs = null; const drawing = () => S.mode === "draw" && D || pen(), held = v => { space = v; document.body.classList.toggle("spc", v); };
   addEventListener("keydown", e => { if (e.code !== "Space" || !drawing() || e.target.matches("input, textarea") || e.target.matches("button:focus-visible")) return; e.preventDefault(); if (!space) { held(true); if (!pan) S.map.dragPan.disable(); } }); addEventListener("keyup", e => { if (e.code === "Space" && space) { held(false); if (D && !pan) setDrag(); } }); addEventListener("blur", () => { if (space) { held(false); if (D) setDrag(); } });
   el.addEventListener("contextmenu", e => { if (drawing()) e.preventDefault(); });
   el.addEventListener("pointerdown", e => {
     if (drawing() && e.pointerType === "mouse" && (e.button === 2 || e.button === 1 || space && !e.button)) { e.preventDefault(); clearTimeout(tm); if (g || s) { g = s = null; render(); } pan = { id: e.pointerId, x: e.clientX, y: e.clientY }; document.body.classList.add("panning"); return; }
-    ids.add(e.pointerId); if (S.mode !== "draw" || !D) return; if (ids.size > 1) { cancel(); S.map.dragPan.enable(); if (D.mode === "free") render(); return; } if (D.busy || e.button || D.hand && D.mode === "free" || e.target.closest(".maplibregl-marker")) return; const p = ll(e), h = hitLine(p, e.pointerType === "mouse" ? 11 : 24);
+    ids.add(e.pointerId); if (pen()) { if (ids.size > 1) { hs = null; S.map.dragPan.enable(); render(); } else if (!e.button && !e.target.closest(".maplibregl-marker")) hs = { pts: [ll(e)], x: e.clientX, y: e.clientY }; return; } if (S.mode !== "draw" || !D) return; if (ids.size > 1) { cancel(); S.map.dragPan.enable(); if (D.mode === "free") render(); return; } if (D.busy || e.button || D.hand && D.mode === "free" || e.target.closest(".maplibregl-marker")) return; const p = ll(e), h = hitLine(p, e.pointerType === "mouse" ? 11 : 24);
     if (h) { g = { h, p, x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse" }; if (g.mouse) { S.map.dragPan.disable(); return; } tm = setTimeout(() => g && D && grab(), 330); }
     if (D.mode === "free") s = { pts: [p], x: e.clientX, y: e.clientY, far: false };
   });
   addEventListener("pointermove", e => {
     if (pan && e.pointerId === pan.id) { S.map.panBy([pan.x - e.clientX, pan.y - e.clientY], { duration: 0 }); pan.x = e.clientX; pan.y = e.clientY; return; }
+    if (hs && pen() && ids.has(e.pointerId)) { if (Math.hypot(e.clientX - hs.x, e.clientY - hs.y) < 4) return; hs.x = e.clientX; hs.y = e.clientY; hs.pts.push(ll(e)); const k = pen(), o = k.had.length ? k.had : []; return setSrc("alts", fc([ls([...o, ...hs.pts], { c: "#111827", on: true, dash: false })])); }
     if (!D || !ids.has(e.pointerId)) return; const far = g && Math.hypot(e.clientX - g.x, e.clientY - g.y);
     if (g && !g.on) { if (g.mouse && far > 4) grab(); else if (!g.mouse && far > 9) { clearTimeout(tm); g = null; } } if (g?.on) { g.moved ||= far > 6; g.p = ll(e); show(g.p); return; }
     if (!s || Math.hypot(e.clientX - s.x, e.clientY - s.y) < 4) return; s.far = true; s.x = e.clientX; s.y = e.clientY; s.pts.push(ll(e)); setSrc("draft", fc([...real().map(l => ls(l.pts, { c: dcol() })), ls(s.pts, { c: "#b3195a" })]));
   });
   addEventListener("pointerup", e => {
     if (pan && e.pointerId === pan.id) { pan = null; document.body.classList.remove("panning"); if (D) { D.stroke = Date.now(); if (!space) setDrag(); } return; }
-    ids.delete(e.pointerId); clearTimeout(tm); if (!D) { s = g = null; return; } const k = g, q = s; g = s = null; if (!ids.size) setDrag();
+    ids.delete(e.pointerId); clearTimeout(tm); if (hs) { const q = hs.pts; hs = null; if (q.length > 2 && pen()) { pen().mark(); pen().add(G.simplify(q, mpp(q[0][1]) * 1.2)); } } if (pen() && !ids.size) S.map.dragPan.disable(); if (!D) { s = g = null; return; } const k = g, q = s; g = s = null; if (!ids.size) setDrag();
     if (k?.on) { D.stroke = Date.now(); return k.moved ? void drop(k.c, k.p) : render(); } if (!q || !q.far || q.pts.length < 3) return;
     D.stroke = Date.now(); const from = tail(); let l = G.simplify(q.pts, mpp(q.pts[0][1]) * 1.2); step(); if (from) l = [from.slice(0, 2), ...l]; else D.start = l[0]; attach([{ kind: "free", pts: l }]); render();
   });
@@ -357,61 +391,73 @@ modes.match = { need: 1,
   acts: { again() { modes.match.enter(); render(); }, farther() { modes.match.enter({ far: true }); render(); }, ok() { let t = H.t; for (const j of H.jobs.slice().reverse()) t = M.replaceRange(t, j.a, j.b, M.mkClip("match", j.pts, H.est ? { est: H.est / H.jobs.length } : {})); const p = Math.max(1, Math.round(H.pct * 100)); commit(withTrack(t), "הצמדה לשביל", { msg: H.pct > .97 ? "המסלול הוצמד לשביל" : `${n(p + "%")} מהמסלול הוצמדו לשביל` }); closeMode(); } },
 };
 
-// ================= חיבור מסלולים =================
-let J = null; const byId = id => P().tracks.find(t => t.id === id);
-modes.join = { need: 1,   // J.pa / J.pb: הנקודה שנבחרה על כל מסלול (מטרים מההתחלה שלו), null = הקצה הטבעי
-  enter(d) { const o = partners(); J = { all: o.map(t => t.id), o: o[0]?.id, rev: false, before: false, pa: null, pb: null, meets: [], past: [], next: [] }; S.hideEdit = !!J.o; scan(); if (d?.again && byId(d.again.o)) { J.o = d.again.o; if (!J.all.includes(J.o)) J.all.push(J.o); Object.assign(J, d.again); } }, leave() { J = null; S.hideEdit = false; },
+// ================= חיבור מסלולים: מסמנים אילו, והסדר, הכיוון והדרך ביניהם מחושבים =================
+let Mj = null; export const openJoin = () => setMode("multi");
+const qsnap = () => ({ on: Mj.on, order: Mj.order, pick: Mj.pick, hand: Mj.hand, more: Mj.more }), qdo = fn => { Mj.past.push(qsnap()); Mj.next = []; fn(); solve(); render(); }, qback = (a, b) => { if (!a.length) return; b.push(qsnap()); Object.assign(Mj, a.pop()); solve(); render(); };
+const ends2 = (a, b) => { const p = a.clips.at(-1).pts.at(-1), q = b.clips[0].pts[0]; return { from: p, to: q, gap: G.hav(p, q), key: [p[0], p[1], q[0], q[1]].join() }; };
+function solve() {
+  const L = (Mj.order || Mj.on).filter(id => Mj.on.includes(id)).map(byId).filter(Boolean), my = Mj; Mj.parts = L.length < 2 ? L.map(t => ({ id: t.id, rev: false, clips: t.clips })) : SM.chain(L, { fixed: !!Mj.order, first: P().active });
+  Mj.links = Mj.parts.slice(1).map((p, i) => ends2(Mj.parts[i], p));
+  for (const l of Mj.links) { if (l.gap <= M.GAP || Mj.ways.has(l.key)) continue; const w = { st: "wait", trail: null }; Mj.ways.set(l.key, w); trailRoutes([l.from, l.to], 0).then(R => { if (R[0]) w.trail = { pts: [l.from.slice(0, 2), ...R[0].line, l.to.slice(0, 2)], len: R[0].len }; }).catch(() => {}).then(() => { w.st = "ok"; if (Mj === my) render(); }); }
+}
+// פער בין מסלולים: שביל אם יש דרך סבירה, אחרת קו ישר. אפשר גם לבחור, או לצייר ביד
+function hop(l) {
+  if (l.gap <= M.GAP) return null; const w = Mj.ways.get(l.key), h = Mj.hand[l.key], c = Mj.pick[l.key] || (w.trail && w.trail.len <= l.gap * 2.5 + 300 ? "trail" : "line");
+  if (c === "trail" && w.trail) return { k: c, clip: "trail", ...w.trail }; if (c === "hand" && h?.length) { const pts = [l.from, ...h.flat(), l.to].map(p => p.slice(0, 2)); return { k: c, clip: "free", pts, len: G.lineLen(pts) }; }
+  if (c === "more" && Mj.more[l.key]) { const m = Mj.more[l.key]; return { k: c, clip: m.kind, made: m, pts: m.pts, len: G.lineLen(m.pts) }; }
+  return { k: "line", clip: "line", wait: w.st === "wait" && !Mj.pick[l.key], pts: [l.from.slice(0, 2), l.to.slice(0, 2)], len: l.gap };
+}
+// ציור ביד מתחבר למסלולים במקום הכי קרוב לקצוות שלו. מה שמעבר לזה לא נכנס
+function laid() {
+  const parts = Mj.parts.map(p => ({ ...p })), mids = Mj.links.map((l, i) => {
+    const h = hop(l); if (!h || h.k !== "hand") return h && { ...h, from: l.from, to: l.to }; const s = Mj.hand[l.key].flat(), a = parts[i], b = parts[i + 1], fa = M.flat(a), fb = M.flat(b), qa = nearEnd(s[0], fa), qb = nearEnd(s.at(-1), fb), c = M.cutJoin(a, Math.max(qa.d, fa.len * .1), b, Math.min(qb.d, fb.len * .9));
+    parts[i] = { ...a, clips: c.a }; parts[i + 1] = { ...b, clips: c.b }; const pts = [c.from, ...s, c.to].map(p => p.slice(0, 2)); return { ...h, pts, len: G.lineLen(pts), from: c.from, to: c.to };
+  }); return { parts, mids };
+}
+const qlen = L => L.parts.reduce((s, p) => s + M.flat(p).len, 0) + L.mids.reduce((s, h, i) => s + (h ? h.len : Mj.links[i].gap), 0);
+const penLink = () => Mj?.pen && Mj.links.find(l => l.key === Mj.pen);
+function setPen(key) { Mj.pen = key; const l = penLink(); document.body.dataset.pen = l ? "pen" : ""; if (l) { S.map.dragPan.disable(); S.map.dragRotate.disable(); fit([[l.from, ...(Mj.hand[key] || []).flat(), l.to]], 17); } else { S.map.dragPan.enable(); S.map.dragRotate.enable(); } render(); }
+const penAdd = pts => { const l = penLink(); if (l) qdo(() => { if (!Mj.hand[l.key]?.length) pts = facing(pts, l.from, l.to); Mj.hand = { ...Mj.hand, [l.key]: [...(Mj.hand[l.key] || []), pts] }; Mj.pick = { ...Mj.pick, [l.key]: "hand" }; }); };
+// כל הדרכים שמחושבות, עם גובה ושיפוע. בסוף חוזרים לכאן
+function moreWays(l) { const g = qsnap(), key = l.key, back = x => setMode("multi", { again: { ...g, ...x } }); setMode("connect", { title: "הדרך בין המסלולים", sub: `${km(l.gap)} בקו אווירי`, okl: "בחירה", from: l.from, to: l.to, back: () => back({}), done: c => back({ pick: { ...g.pick, [key]: "more" }, more: { ...g.more, [key]: c } }) }); }
+modes.multi = { need: 1,
+  enter(d) { const me = P().active, o = partners(), vis = o.filter(t => !t.hidden); Mj = { all: [me, ...o.map(t => t.id)], on: [me, ...(vis.length ? vis : o.slice(0, 1)).map(t => t.id)].slice(0, 8), order: null, pick: {}, hand: {}, more: {}, pen: null, inn: P().tracks.filter(t => t.id !== me && !t.hidden && !o.includes(t)), ways: new Map(), past: [], next: [] }; if (d?.again) { Object.assign(Mj, d.again); Mj.all = [...new Set([...Mj.all, ...Mj.on])]; } S.hideEdit = Mj.all.length > 1; solve(); S.wide = () => fit(Mj.all.map(byId).filter(Boolean).map(t => M.flat(t).pts)); S.wide(); }, leave() { if (Mj.pen) { S.map.dragPan.enable(); S.map.dragRotate.enable(); document.body.dataset.pen = ""; } Mj = null; S.hideEdit = false; },
   html() {
-    const O = J.all.map(byId).filter(Boolean); if (!O.length) return { head: head("חיבור מסלולים"), body: `<p>${P().tracks.length > 1 ? "כל המסלולים שפתחתם כבר מחוברים כאן. כדי להמשיך, פתחו עוד מסלול." : "צריך עוד מסלול אחד לפחות."}</p>${canAgain() ? `<button class="btn wide" data-act="again">${ic("join")}לשנות את החיבור האחרון</button>` : ""}${P().tracks.length > 1 ? `<button class="btn wide" style="margin-top:8px" data-act="old">לחבר שוב מסלול שכבר חובר</button>` : ""}<button class="primary" style="margin-top:8px" data-act="open">${ic("file")}פתיחת קובץ נוסף</button>` };
-    const B = byId(J.o), q = plan(), cut = q.fx.len - q.x + q.y, near = J.near, at = (a, b) => J.pa != null && J.pb != null && Math.abs(J.pa - a) < 1 && Math.abs(J.pb - b) < 1, ends = J.pa == null && J.pb == null, now = J.jr.cost(J.rev, J.before, ...spot()), top = J.top, isTop = top && J.rev === top.rev && J.before === top.before && spot().every((d, i) => Math.abs(d - [top.a, top.b][i]) < 1), topEnds = top && J.jr.ends(top.rev, top.before).every((d, i) => Math.abs(d - [top.a, top.b][i]) < 1);
-    const row = (t, i, used, len, r) => `<div class="jr" style="--c:${t.color}"><i>${i}</i><b>${esc(t.name)}</b><small>${r ? "הפוך · " : ""}${len - used > 1 ? `${n((used / 1000).toFixed(1))} מתוך ` : ""}${km(len)}</small></div>`, chip = (act, on, t, v = "") => `<button class="chip" data-act="${act}" data-v="${v}" aria-pressed="${on}">${t}</button>`;
-    return { head: head("חיבור מסלולים", "", { ok: q.gap > M.GAP ? "לבחור דרך" : "חיבור", extra: backFwd(J.past.length, J.next.length) }), body: `${O.length > 1 ? `<h4>עם איזה מסלול לחבר?</h4><div class="chips">${O.map(t => `<button class="chip" style="--c:${t.color}" data-act="other" data-v="${t.id}" aria-pressed="${t.id === J.o}"><i></i>${esc(t.name)}</button>`).join("")}</div>` : ""}
-      <div class="tip"><span><b>מאיפה לאיפה?</b> גררו את ״מכאן״ ו״לכאן״ על המפה, או הקישו על מסלול.</span></div>
-      <div class="jl" style="margin-top:8px"><div>${row(q.X0, 1, q.x, q.fx.len, q.rx)}${row(q.Y0, 2, q.fy.len - q.y, q.fy.len, q.ry)}</div><button class="btn" data-act="swap" aria-label="להחליף את סדר המסלולים">${ic("updn")}להחליף סדר</button></div>
-      <div class="chips" style="margin-top:8px">${top && !topEnds ? chip("top", isTop, "מומלץ") : ""}${chip("ends", ends, "מהסוף להתחלה")}${near && !J.meets.length ? chip("near", at(near.a, near.b), `הכי קרוב · ${km(near.dist)}`) : ""}${J.meets.map((m, i) => chip("meet", !isTop && J.pa != null && Math.abs(J.pa - m.a) < 1 && m.bs.some(b => at(m.a, b)), `מפגש ${n(i + 1)}`, i)).join("")}</div>
-      ${sw("rev", J.rev, `ללכת על ${esc(B.name)} בכיוון ההפוך`)}
-      <div class="${q.gap > 3000 ? "warn" : "tip"}">${q.gap > M.GAP ? `בין הנקודות יש ${km(q.gap)}. בשלב הבא נחפש דרך בשבילים הקיימים.` : "המסלולים נפגשים כאן, ואין מה להשלים."}${cut > 25 ? ` ${km(cut)} שמעבר לנקודות לא ייכנסו למסלול.` : ""}</div>${J.inside ? `<div class="warn">כל ${esc(B.name)} כבר נמצא בתוך המסלול שלכם.</div>` : now.repeat > 150 ? `<div class="warn">${km(now.repeat)} יופיעו פעמיים, כי שני המסלולים עוברים שם.${top && !isTop && top.repeat < now.repeat - 150 ? " ב״מומלץ״ אין כמעט חזרה." : ""}</div>` : ""}<p class="note">אחרי החיבור: ${km(q.x + q.fy.len - q.y + (q.gap > M.GAP ? 0 : q.gap))}${q.gap > M.GAP ? ", ועוד הדרך ביניהם" : ""}</p>` };
+    if (penLink()) { const i = Mj.links.indexOf(penLink()); return { head: head("ציור הקטע ביד", km(laid().mids[i].len), { ok: Mj.links.length > 1 ? "סיום" : "חיבור", okDis: Mj.links.length < 2 && !Mj.hand[Mj.pen]?.length, extra: backFwd(Mj.past.length, Mj.next.length) }), body: penHtml(`ציירו מ־${n(i + 1)} אל ${n(i + 2)}`) }; }
+    if (Mj.all.length < 2) return { head: head("חיבור מסלולים"), body: `<p>${Mj.inn.length ? `${Mj.inn.map(t => esc(t.name)).join(", ")}: כבר נמצא בתוך המסלול הפעיל, ואין מה לחבר.` : "צריך עוד מסלול אחד לפחות."}</p>${canAgain() ? `<button class="btn wide" data-act="again">${ic("join")}לשנות את החיבור האחרון</button>` : ""}<button class="primary" style="margin-top:8px" data-act="open">${ic("file")}פתיחת קובץ נוסף</button>` };
+    const now = laid(), ps = now.parts, wait = Mj.links.some(l => hop(l)?.wait) || Mj.busy, off = Mj.all.filter(id => !Mj.on.includes(id)).map(byId).filter(Boolean), straight = Mj.links.some(l => hop(l)?.k === "line" && !hop(l).wait);
+    const link = (l, i) => { const w = hop(l), q = l.gap > M.GAP && Mj.ways.get(l.key), b = (k, t, dis) => `<button class="chip" data-act="way" data-v="${i}" data-k="${k}" aria-pressed="${w.k === k && !w.wait}" ${dis ? "disabled" : ""}>${t}</button>`; return `<div class="jk">${!w ? "נפגשים" : `<div class="chips">${b("trail", q.st === "wait" ? `${spin} שבילים` : q.trail ? `שבילים · ${km(q.trail.len)}` : "אין כאן שביל", !q.trail)}${b("line", `קו ישר · ${km(l.gap)}`)}${b("hand", w.k === "hand" ? `ציור ביד · ${km(now.mids[i].len)}` : `${ic("pen")}לצייר ביד`)}${b("more", w.k === "more" ? `דרך אחרת · ${km(w.len)}` : "עוד דרכים")}</div>`}</div>`; };
+    const row = (t, i, p) => { const L = M.flat(t).len, u = p ? M.flat(p).len : L; return `<div class="jr" style="--c:${t.color}"><button class="jt" data-act="tog" data-v="${t.id}" role="checkbox" aria-checked="${!!p}" aria-label="${esc(t.name)}"><i>${p ? i + 1 : ""}</i><span><b>${esc(t.name)}</b><small>${p && L - u > 25 ? `${n((u / 1000).toFixed(1))} מתוך ` : ""}${km(L)}</small></span></button>${p && i && ps.length > 1 ? `<button class="rb" data-act="up" data-v="${i}" aria-label="להקדים את ${esc(t.name)}">${ic("up1")}</button>` : ""}</div>`; };
+    return { head: head("חיבור מסלולים", "", { ok: "חיבור", okDis: ps.length < 2 || !!wait, extra: backFwd(Mj.past.length, Mj.next.length) }), body: `<p class="note" style="margin:0 0 6px">${ps.length > 1 ? "הסוף של כל מסלול מתחבר להתחלה של הבא. נגיעה במסלול מוסיפה או מורידה אותו." : "סמנו עוד מסלול אחד לפחות."}</p><div class="jm-l">${ps.map((p, i) => (i ? link(Mj.links[i - 1], i - 1) : "") + row(byId(p.id), i, p)).join("")}</div>${off.length ? `<div class="jm-l" style="margin-top:8px">${off.map(t => row(t, 0, null)).join("")}</div>` : ""}
+      ${Mj.inn.length ? `<p class="note">${Mj.inn.map(t => esc(t.name)).join(", ")}: כבר נמצא בתוך המסלול הפעיל.</p>` : ""}${straight ? `<p class="note">קו ישר לא עובר על שביל. בדקו במפה שאפשר לעבור שם.</p>` : ""}${ps.length > 1 ? `<div class="jsum"><span>ביחד <b>${km(qlen(now))}</b></span></div>` : ""}` };
   },
-  draw() { overlay.forEach(m => m.remove()); overlay.length = 0; if (!J.o) return; const q = plan(), b = jsnap(); pair(q, (w, d) => setAt(w, d), w => { meetAt(w); jnote(b); render(); }, q.gap > M.GAP);
-    J.meets.forEach((m, i) => { const el = document.createElement("button"); el.className = "meetp"; el.textContent = i + 1; el.setAttribute("aria-label", `מפגש ${i + 1}`); el.onclick = e => { e.stopPropagation(); modes.join.acts.meet({ dataset: { v: i } }); }; mark(m.p, el).getElement().style.zIndex = 1; }); },
-  undo() { jback(J.past, J.next); }, redo() { jback(J.next, J.past); },
-  tap(ll) { if (!J.o) return; const q = plan(), p = [ll.lng, ll.lat], a = G.nearestOn(p, q.fx.pts, q.fx.cum), b = G.nearestOn(p, q.fy.pts, q.fy.cum), w = a.dist <= b.dist ? "x" : "y", s = w === "x" ? a : b, tol = 78271.5 * Math.cos(ll.lat * Math.PI / 180) / 2 ** S.map.getZoom() * 26; if (s.dist > tol) return toast("הקישו על אחד משני המסלולים", { ms: 2500 }); jot(() => { setAt(w, s.d); meetAt(w); }); render(); },
-  sw: { rev(v) { jot(() => { J.rev = v; tidy(); }); } },
+  draw() {
+    if (Mj.all.length < 2) return; const now = laid(); overlay.forEach(m => m.remove()); overlay.length = 0; S.hideEdit = true; setSrc("trk", fc([]));
+    setSrc("ghost", fc(Mj.all.map(byId).filter(Boolean).flatMap(t => M.segments(t).map(s => ls(s, { c: t.color }))))); setSrc("draft", fc(now.parts.length > 1 ? now.parts.flatMap(p => M.segments(p).map(s => ls(s, { c: byId(p.id).color }))) : []));
+    setSrc("alts", fc(now.mids.filter(Boolean).map(w => ls(w.pts, { c: w.k === "line" ? "#b3195a" : "#111827", on: w.k !== "line", dash: w.k === "line" || w.clip === "terrain" }))));
+    if (Mj.parts.length > 1) { setSrc("spots", fc([ptf(Mj.parts[0].clips[0].pts[0], { c: "#15803d" }), ptf(Mj.parts.at(-1).clips.at(-1).pts.at(-1), { c: "#b91c1c" })])); Mj.parts.forEach((p, i) => { const f = M.flat(p), el = document.createElement("div"); el.className = "jm"; el.style.setProperty("--c", byId(p.id).color); el.textContent = i + 1; mark(G.pointAt(f.pts, f.cum, f.len / 2), el); }); } else setSrc("spots", fc([]));
+  },
+  tap(ll) { const p = [ll.lng, ll.lat]; if (Mj.pen) { if (Date.now() - (Mj.stroke || 0) > 350) penAdd([p]); return; } const tol = mpp(ll.lat) * 26, h = Mj.all.map(byId).filter(Boolean).map(t => ({ t, d: G.nearestOn(p, M.flat(t).pts, M.flat(t).cum).dist })).sort((a, b) => a.d - b.d)[0]; if (h?.d <= tol) modes.multi.acts.tog({ dataset: { v: h.t.id } }); },
+  zoomOut() { S.wide(); }, undo() { qback(Mj.past, Mj.next); }, redo() { qback(Mj.next, Mj.past); },
   acts: {
-    other(e) { jot(() => { J.o = e.dataset.v; scan(); }); render(); }, swap() { jot(() => { J.before = !J.before; tidy(); }); render(); }, ends() { jot(() => { J.pa = J.pb = null; }); render(); }, top() { jot(() => use(J.top)); render(); }, old() { J.all = P().tracks.filter(t => t.id !== P().active).map(t => t.id); if (!J.o) { J.o = J.all[0]; scan(); } render(); }, again() { const g = JL.pick; S.h.undo(); save(); setMode("join", { again: g }); }, near() { jot(() => { J.pa = J.near.a; J.pb = J.near.b; }); render(); }, meet(e) { const m = J.meets[+e.dataset.v]; jot(() => use(J.jr.best(() => m.bs.map(b => [m.a, b]), [[J.rev, J.before]]) || J.jr.best(() => m.bs.map(b => [m.a, b])) || { ...J, a: m.a, b: m.b })); render(); },
-    ok() {
-      const q = plan(), A = T(), B = byId(J.o), pick = jsnap(), done = (clips, msg) => { const t = { ...M.setClips(A, clips), name: [...new Set(`${A.name} + ${B.name}`.split(" + "))].join(" + "), srcs: [...new Set([...(A.srcs || []), ...(B.srcs || [])])] }, p = withTrack(t); commit({ ...p, tracks: p.tracks.map(x => x.id === B.id ? { ...x, hidden: true, used: true } : x) }, "חיבור מסלולים", { head: 0 }); JL = { top: S.h.past.at(-1), pick }; if (S.mode !== "edit") closeMode(); fit([M.flat(T()).pts]); toast(msg, { act: "ביטול", fn: undo, ms: 7000 }); };
-      if (q.gap <= M.GAP) return done([...q.a, ...q.b], "המסלולים חוברו");
-      link({ X: q.X, Y: q.Y, x: q.x, y: q.y, title: "הדרך בין המסלולים" }, (E, c) => done([...E.a, c, ...E.b], "המסלולים חוברו"));
+    way(e) { const l = Mj.links[+e.dataset.v], k = e.dataset.k; if (k === "hand") { if (Mj.hand[l.key]?.length && Mj.pick[l.key] !== "hand") qdo(() => { Mj.pick = { ...Mj.pick, [l.key]: k }; }); return setPen(l.key); } if (k === "more") return moreWays(l); qdo(() => { Mj.pick = { ...Mj.pick, [l.key]: k }; }); }, close() { Mj.pen ? setPen(null) : closeMode(); },
+    tog(e) { const id = e.dataset.v, has = Mj.on.includes(id); if (!has && Mj.on.length >= 8) return toast("אפשר לחבר עד 8 מסלולים בבת אחת"); qdo(() => { Mj.on = has ? Mj.on.filter(x => x !== id) : [...Mj.on, id]; if (Mj.order) Mj.order = has ? Mj.order.filter(x => x !== id) : [...Mj.order, id]; }); },
+    up(e) { const i = +e.dataset.v; qdo(() => { const o = Mj.parts.map(p => p.id); [o[i - 1], o[i]] = [o[i], o[i - 1]]; Mj.order = o; }); },
+    again() { const g = JL.pick; S.h.undo(); save(); setMode("multi", { again: g }); },
+    async ok() {
+      if (Mj.pen) { const one = Mj.links.length === 1; setPen(null); if (!one) return modes.multi.zoomOut(); } const my = Mj; my.busy = true; render();
+      const now = laid(), mid = await Promise.all(now.mids.map(async w => w && (w.made || M.mkClip(w.clip, await withElevation(w.pts, w.from, w.to).catch(() => w.pts.map(p => [p[0], p[1], null, null])))))); if (Mj !== my) return;
+      const me = Mj.on.includes(P().active) ? P().active : Mj.parts[0].id, A = byId(me), L = Mj.parts.map(p => byId(p.id)), names = [...new Set(L.flatMap(t => t.name.split(" + ")))], pick = qsnap(), ids = new Set(L.map(t => t.id));
+      const clips = now.parts.flatMap((p, i) => [...(mid[i - 1] ? [mid[i - 1]] : []), ...p.clips]), t = { ...M.setClips(A, clips), hidden: false, name: names.length > 2 ? `${names[0]} ועוד ${names.length - 1}` : names.join(" + "), srcs: [...new Set(L.flatMap(x => x.srcs || []))] }, p = withTrack(t);
+      closeMode(); commit({ ...p, active: me, tracks: p.tracks.filter(x => x.id === me || !ids.has(x.id)) }, "חיבור מסלולים", { head: 0 }); JL = { top: S.h.past.at(-1), pick }; fit([M.flat(T()).pts]); toast(`${n(L.length)} מסלולים חוברו למסלול אחד`, { act: "ביטול", fn: undo, ms: 7000 });
     },
   },
 };
-// אחורה וקדימה בין הבחירות במסך החיבור, לפני שמשהו השתנה במסלול עצמו
-const jsnap = () => { const { o, rev, before, pa, pb, meets, near, jr, top, inside } = J; return { o, rev, before, pa, pb, meets, near, jr, top, inside }; };
+
+const byId = id => P().tracks.find(t => t.id === id);
 let JL = null; const canAgain = () => JL && S.h.past.at(-1) === JL.top;   // החיבור האחרון, כל עוד לא נערך אחריו דבר
-// מסלול שכבר חובר והוסתר לא מוצע שוב, גם אם חתכו אחר כך חלק ממנו. אפשר לבקש אותו בכפתור
+// מסלול שכל כולו כבר בתוך הפעיל, או שהפעיל בתוכו, לא מוצע
 const inside = B => SM.overlap(M.flat(B), M.flat(T())).share > .95, partners = () => T() ? P().tracks.filter(t => t.id !== P().active && !(inside(t) || SM.overlap(M.flat(T()), M.flat(t)).share > .95 || t.hidden && (t.used || SM.overlap(M.flat(t), M.flat(T())).share > .5))).sort((a, b) => a.hidden - b.hidden) : [];
-const spot = () => { const e = J.jr.ends(J.rev, J.before); return [J.pa ?? e[0], J.pb ?? e[1]]; };
-function use(c) { J.rev = c.rev; J.before = c.before; const e = J.jr.ends(c.rev, c.before); J.pa = Math.abs(c.a - e[0]) < 1 ? null : c.a; J.pb = Math.abs(c.b - e[1]) < 1 ? null : c.b; }
-// נקודה שהונחה במקום שבו גם המסלול השני עובר: עוברים ביניהם בדיוק שם
-function meetAt(w) {
-  const A = M.flat(T()), B = M.flat(byId(J.o)), onB = (w === "x") === J.before, [a, b] = spot(), [F, d, O] = onB ? [B, b, A] : [A, a, B], c = G.passes(G.pointAt(F.pts, F.cum, d), O.pts, O.cum, 25).map(p => { const k = onB ? SM.knot(A, B, p.d, d, 30) : SM.knot(A, B, d, p.d, 30); return [k.a, k.b]; }), t = c.length && J.jr.best(() => c, [[J.rev, J.before]]); if (t) use(t);
-}
-function jnote(b) { if (["o", "rev", "before", "pa", "pb"].every(k => b[k] === J[k])) return; J.past.push(b); J.next = []; }
-function jot(fn) { const b = jsnap(); fn(); jnote(b); }
-function jback(from, to) { if (!from.length) return; const o = J.o; to.push(jsnap()); Object.assign(J, from.pop()); if (J.o !== o) fit([M.flat(T()).pts, M.flat(byId(J.o)).pts]); render(); }
-// שני המסלולים לפי סדר וכיוון ההליכה, עם הנקודות שנבחרו
-function plan() {
-  const A = T(), B = byId(J.o), Bw = J.rev ? (J.rb?.of === B ? J.rb : J.rb = { of: B, t: M.reverseTrack(B) }).t : B, L = M.flat(B).len, pb = J.pb == null ? null : J.rev ? L - J.pb : J.pb, [X, Y, px, py] = J.before ? [Bw, A, pb, J.pa] : [A, Bw, J.pa, pb], fx = M.flat(X), fy = M.flat(Y);
-  return { ...M.cutJoin(X, px ?? fx.len, Y, py ?? 0), X, Y, fx, fy, X0: J.before ? B : A, Y0: J.before ? A : B, rx: J.before && J.rev, ry: !J.before && J.rev };
-}
-// היפוך או החלפה יכולים להשאיר ממסלול כמעט כלום. במקרה כזה הנקודה שלו חוזרת לקצה הטבעי
-function tidy() { const q = plan(), lo = f => Math.max(60, f.len * .05); if (q.x < lo(q.fx)) J[J.before ? "pb" : "pa"] = null; if (q.fy.len - q.y < lo(q.fy)) J[J.before ? "pa" : "pb"] = null; }
-function setAt(w, d) { const onB = (w === "x") === J.before, L = M.flat(byId(J.o)).len; if (onB) J.pb = J.rev ? L - d : d; else J.pa = d; }
-function scan() {
-  const B = byId(J.o); J.meets = []; J.near = J.pa = J.pb = J.top = null; if (!B) return; const a = M.flat(T()), b = M.flat(B); const all = SM.meets(a, b);  J.inside = inside(B); J.jr = SM.joiner(a, b); const near = M.closest(T(), B), o = M.joinOptions(T(), B)[0];
-  J.top = J.jr.best((r, k) => [J.jr.ends(r, k), ...all.flatMap(m => m.bs.map(d => [m.a, d]))]); J.meets = all.filter(m => J.jr.best(() => m.bs.map(b => [m.a, b]))).slice(0, 5); if (J.top) use(J.top); else { J.rev = o.rev; J.before = o.before; } if (near.dist < o.gap - 100) J.near = near; fit([a.pts, b.pts]);
-}
 // שתי נקודות שגוררים לאורך המסלולים. מה שמעבר להן מצויר חלש, כי הוא לא ייכנס
 const along = (f, p, cur) => { const q = G.nearestOn(p, f.pts, f.cum); return G.passes(p, f.pts, f.cum, q.dist + 12).map(x => x.d).sort((a, b) => Math.abs(a - cur) - Math.abs(b - cur))[0] ?? q.d; };
 function pieces(q, line) {
