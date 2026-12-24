@@ -1,5 +1,5 @@
 // כלים חכמים: ניקוי GPS, חפיפות ומפגשים, קיצור לפי מרחק
-import { hav, nearestOn, lineLen } from "./geo.js";
+import { hav, nearestOn, passes, pointAt, projSeg, lineLen } from "./geo.js";
 const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1] || 0; };
 
 export function gpsIssues(pts) {
@@ -65,8 +65,9 @@ export function selfOverlap(f, tol = 20) {
 // מקומות שבהם אפשר לעבור ממסלול למסלול: תחילת וסוף כל רצף קרבה
 export function meets(A, B, tol = 30) {
   const S = sample(A, Math.max(10, A.len / 5000)), Q = sample(B, 10), near = hash(Q, tol * 1.5), out = []; let run = null;
-  const flush = () => { if (!run) return; out.push(run.best); if (run.end[2] - run.start[2] > 300) { out.push(mk(run.start), mk(run.end)); } run = null; };
-  const mk = p => { const q = nearestOn(p, B.pts, B.cum); return { p: [p[0], p[1]], a: p[2], b: q.d, dist: q.dist }; };
+  const flush = () => { if (!run) return; if (run.end[2] - run.start[2] > 300) out.push(mk(run.start), mk(run.end)); else out.push(run.best); run = null; };
+  // bs: כל המעברים של B באותו מקום, כי מסלול הלוך ושוב עובר שם פעמיים
+  const mk = p => { const q = nearestOn(p, B.pts, B.cum), k = knot(A, B, p[2], q.d), c = pointAt(A.pts, A.cum, k.a); return { p: [c[0], c[1]], a: k.a, b: k.b, dist: k.dist, bs: [k.b, ...passes(c, B.pts, B.cum, k.dist + 12).map(x => x.d).filter(d => Math.abs(d - k.b) > 80)] }; };
   for (const p of S) {
     let m = Infinity; for (const i of near(p)) m = Math.min(m, hav(p, Q[i]));
     if (m <= tol) { if (!run) run = { start: p, end: p, m: Infinity }; run.end = p; if (m < run.m) { run.m = m; run.bp = p; } }
@@ -74,6 +75,33 @@ export function meets(A, B, tol = 30) {
   }
   if (run) { run.best = mk(run.bp); flush(); }
   return out.sort((x, y) => x.a - y.a).filter((m, i, l) => !i || m.a - l[i - 1].a > 80).slice(0, 12);
+}
+// המקום המדויק שבו שני המסלולים חוצים או נוגעים, סביב a ו־b
+export function knot(A, B, a, b, w = 60) {
+  const span = (f, d) => { const o = []; for (let i = 0; i < f.pts.length - 1; i++) if (f.cum[i + 1] > f.cum[i] && f.cum[i + 1] >= d - w && f.cum[i] <= d + w) o.push(i); return o; };
+  const I = span(A, a), J = span(B, b), kx = Math.cos((A.pts[0]?.[1] || 31) * Math.PI / 180); let best = { dist: hav(pointAt(A.pts, A.cum, a), pointAt(B.pts, B.cum, b)), a, b, s: Infinity };
+  const at = (f, i, t) => f.cum[i] + t * (f.cum[i + 1] - f.cum[i]), put = (dist, x, y) => { if (Math.abs(x - a) > w || Math.abs(y - b) > w) return; const s = dist + (Math.abs(x - a) + Math.abs(y - b)) * .02; if (s < best.s) best = { dist, a: x, b: y, s }; };
+  for (const i of I) for (const j of J) {
+    const p = A.pts[i], q = A.pts[i + 1], r = B.pts[j], u = B.pts[j + 1], ax = (q[0] - p[0]) * kx, ay = q[1] - p[1], bx = (u[0] - r[0]) * kx, by = u[1] - r[1], cx = (r[0] - p[0]) * kx, cy = r[1] - p[1], D = ax * by - ay * bx;
+    if (D) { const t = (cx * by - cy * bx) / D, v = (cx * ay - cy * ax) / D; if (t >= 0 && t <= 1 && v >= 0 && v <= 1) { put(0, at(A, i, t), at(B, j, v)); continue; } }
+    for (const [e, z] of [[p, 0], [q, 1]]) { const g = projSeg(e, r, u); put(g.dist, at(A, i, z), at(B, j, g.t)); }
+    for (const [e, z] of [[r, 0], [u, 1]]) { const g = projSeg(e, p, q); put(g.dist, at(A, i, g.t), at(B, j, z)); }
+  }
+  return best;
+}
+// כמה טוב חיבור מסוים: כמה הולכים פעמיים על אותה דרך, כמה הולך לאיבוד, וכמה חסר ביניהם. a ו־b נמדדים מההתחלה המקורית
+export function joiner(A, B, tol = 30) {
+  const st = Math.max(15, (A.len + B.len) / 3000), SA = sample(A, st), SB = sample(B, st), t = tol + st / 2, hb = hash(SB, t), ha = hash(SA, t);
+  const mA = SA.map(p => hb(p).filter(i => hav(p, SB[i]) <= t).map(i => SB[i][2])), mB = SB.map(p => ha(p).filter(i => hav(p, SA[i]) <= t).map(i => SA[i][2]));
+  const cost = (rev, before, a, b) => {
+    const [a0, a1] = before ? [a, A.len] : [0, a], [b0, b1] = before === rev ? [b, B.len] : [0, b], inA = d => d >= a0 && d <= a1, inB = d => d >= b0 && d <= b1; let repeat = 0, lost = 0;
+    SA.forEach((p, i) => { const hit = mA[i].some(inB); if (inA(p[2])) { if (hit) repeat += st; } else if (!hit) lost += st; }); SB.forEach((p, i) => { if (!inB(p[2]) && !mB[i].some(inA)) lost += st; });
+    const gap = hav(pointAt(A.pts, A.cum, a), pointAt(B.pts, B.cum, b)); return { repeat, lost, gap, len: a1 - a0 + b1 - b0, keep: [a1 - a0, b1 - b0], c: repeat + lost * 1.3 + gap * 1.5 + (rev ? 25 : 0) + (before ? 10 : 0) };
+  };
+  const ends = (rev, before) => [before ? 0 : A.len, rev === before ? 0 : B.len], ok = q => q.keep[0] >= Math.max(60, A.len * .05) && q.keep[1] >= Math.max(60, B.len * .05);
+  // ways: הסדר והכיוון שבודקים. בלי הגבלה בודקים את כל הארבעה
+  const best = (pairs, ways = [[false, false], [true, false], [false, true], [true, true]]) => { let top = null; for (const [rev, before] of ways) for (const [a, b] of pairs(rev, before)) { const q = cost(rev, before, a, b); if (ok(q) && (!top || q.c < top.c)) top = { ...q, rev, before, a, b }; } return top; };
+  return { cost, best, ends };
 }
 // לולאות ושלוחות: זוגות מרחקים שבהם המסלול חוזר כמעט לאותה נקודה
 export function selfMeets(f, tol = 25, min = 250) {

@@ -350,3 +350,5 @@ body:has(#seam) .quick { visibility: hidden; }
 }
 @media (hover: hover) and (pointer: fine) { .mcard canvas { transition: box-shadow .15s, transform .18s ease-out; } .mcard:hover { color: var(--ink); } .mcard:hover canvas { transform: translateY(-2px); } .mcard:not([aria-checked="true"]):hover canvas { box-shadow: 0 0 0 1px var(--line), 0 6px 16px rgba(17,24,39,.18); } }
 @media (prefers-reduced-motion: reduce) { .mcard:hover canvas { transform: none; } }
+/* מספרי המפגשים על המפה, אותם מספרים כמו בכפתורים */
+.meetp { width: 1.375rem; height: 1.375rem; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--ink); color: #fff; font: 700 calc(11px * var(--f))/1 Heebo; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(17,24,39,.35); cursor: pointer; } .meetp::after { content: ""; position: absolute; inset: -0.5rem; }

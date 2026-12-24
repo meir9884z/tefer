@@ -39,10 +39,10 @@ export function segments(track) {             // קטעים רצופים ליי�
   }
   return out.filter(s => s.length > 1);
 }
-function splitClip(c, i, t) {                 // חיתוך בין נקודה i ל־i+1 בשבר t. עד 12 מ׳ נצמדים לנקודה מוקלטת, כדי לא להמציא נקודות
+function splitClip(c, i, t, snap = 12) {                 // חיתוך בין נקודה i ל־i+1 בשבר t. עד 12 מ׳ נצמדים לנקודה מוקלטת, כדי לא להמציא נקודות
   const n = c.pts.length; let L, R;
   const len = hav(c.pts[i], c.pts[Math.min(i + 1, n - 1)]);
-  if (t * len < 12 && t <= .5) t = 0; else if ((1 - t) * len < 12) { i++; t = 0; }
+  if (t * len < snap && t <= .5) t = 0; else if ((1 - t) * len < snap) { i++; t = 0; }
   if (t === 0) { if (i <= 0 || i >= n - 1) return null; L = c.pts.slice(0, i + 1); R = c.pts.slice(i); }
   else { const m = lerpPt(c.pts[i], c.pts[i + 1], t); L = [...c.pts.slice(0, i + 1), m]; R = [m, ...c.pts.slice(i + 1)]; }
   const a = { ...c, id: uid(), pts: L }, b = { ...c, id: uid(), pts: R };
@@ -54,7 +54,7 @@ function splitClip(c, i, t) {                 // חיתוך בין נקודה i 
   return [a, b];
 }
 // מבטיח שיש גבול קליפ במרחק d. k = מספר הקליפים שלפני הגבול. side "a" מעדיף את הצד שאחרי פער, "b" את שלפניו
-export function cutAt(clips, d, side = "a") {
+export function cutAt(clips, d, side = "a", snap = 12) {
   const f = flat({ clips }); d = clamp(d, 0, f.len);
   if (d <= 0 && side === "a") return { clips, k: 0 };
   if (d >= f.len && side === "b") return { clips, k: clips.length };
@@ -63,18 +63,18 @@ export function cutAt(clips, d, side = "a") {
   const c = f.clipAt(i), loc = i - f.start[c], L = i + 1 < f.pts.length ? f.cum[i + 1] - f.cum[i] : 0;
   if (loc === clips[c].pts.length - 1) return { clips, k: c + 1 };
   if (loc === 0 && L > 0 && d - f.cum[i] < 1e-6) return { clips, k: c };
-  const s = splitClip(clips[c], loc, L > 0 ? (d - f.cum[i]) / L : 0);
+  const s = splitClip(clips[c], loc, L > 0 ? (d - f.cum[i]) / L : 0, snap);
   if (!s) return { clips, k: d - f.cum[f.start[c]] < f.cum[f.start[c + 1] - 1] - d ? c : c + 1 };
   return { clips: [...clips.slice(0, c), ...s, ...clips.slice(c + 1)], k: c + 1 };
 }
-export function range(clips, a, b) {
+export function range(clips, a, b, snap) {
   if (a > b) [a, b] = [b, a];
   const L = flat({ clips }).len;
-  const e = b >= L - .5 ? { clips, k: clips.length } : cutAt(clips, b, "b");
-  const s = a <= .5 ? { clips: e.clips, k: 0 } : cutAt(e.clips, a, "a"), add = s.clips.length - e.clips.length;
+  const e = b >= L - .5 ? { clips, k: clips.length } : cutAt(clips, b, "b", snap);
+  const s = a <= .5 ? { clips: e.clips, k: 0 } : cutAt(e.clips, a, "a", snap), add = s.clips.length - e.clips.length;
   return { clips: s.clips, i: s.k, j: Math.max(s.k, e.k + add) };
 }
-export const slice = (t, a, b) => { const r = range(t.clips, a, b); return r.clips.slice(r.i, r.j).map(c => ({ ...c, id: uid() })); };
+export const slice = (t, a, b, snap) => { const r = range(t.clips, a, b, snap); return r.clips.slice(r.i, r.j).map(c => ({ ...c, id: uid() })); };
 export const removeRange = (t, a, b) => { const r = range(t.clips, a, b); return setClips(t, [...r.clips.slice(0, r.i), ...r.clips.slice(r.j)]); };
 export const keepRange = (t, a, b) => { const r = range(t.clips, a, b); return setClips(t, r.clips.slice(r.i, r.j)); };
 export const splitAt = (t, d) => setClips(t, cutAt(t.clips, d).clips);
@@ -100,10 +100,11 @@ export function joinOptions(A, B) {
   return [["ab", hav(a1, b0), "ואז", false], ["aB", hav(a1, b1), "ואז, בכיוון הפוך,", true], ["ba", hav(b1, a0), "אחרי", false], ["Ba", hav(b0, a0), "אחרי, בכיוון הפוך,", true]]
     .map(([id, gap, txt, rev]) => ({ id, gap, txt, rev, before: id[1] === "a" })).sort((x, y) => (x.gap + (x.rev ? 25 : 0)) - (y.gap + (y.rev ? 25 : 0)));
 }
-// חיבור מנקודה לנקודה: הולכים על X עד x, ועל Y מ־y והלאה. שניהם כבר בכיוון ההליכה
+// חיבור מנקודה לנקודה: הולכים על X עד x, ועל Y מ־y והלאה. שניהם כבר בכיוון ההליכה.
+// החיתוך כאן מדויק ולא קופץ לנקודה מוקלטת סמוכה, אחרת נשאר זנב מעבר למפגש
 export function cutJoin(X, x, Y, y) {
   const fx = flat(X), fy = flat(Y), mx = Math.min(20, fx.len / 4), my = Math.min(20, fy.len / 4); x = clamp(x, mx, fx.len); y = clamp(y, 0, fy.len - my);
-  const a = x > fx.len - .5 ? X.clips : slice(X, 0, x), b = y < .5 ? Y.clips : slice(Y, y, fy.len), p = a[a.length - 1].pts, from = p[p.length - 1], to = b[0].pts[0]; return { a, b, from, to, gap: hav(from, to), x, y };
+  const a = x > fx.len - .5 ? X.clips : slice(X, 0, x, 1), b = y < .5 ? Y.clips : slice(Y, y, fy.len, 1), p = a[a.length - 1].pts, from = p[p.length - 1], to = b[0].pts[0]; return { a, b, from, to, gap: hav(from, to), x, y };
 }
 // שתי הנקודות הכי קרובות בין שני מסלולים
 export function closest(A, B) {

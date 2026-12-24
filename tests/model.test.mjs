@@ -69,3 +69,12 @@ test("שקיעה בירושלים ב־21 בדצמבר סביב 16:39", () => { c
 test("זמן הליכה", () => { near(walkHours(3950, 0, 0), 1, .001); near(walkHours(3600, 326, 0) * 60, 93, 4); near(walkHours(6400, 783, 51) * 60, 193, 8); near(walkHours(14400, 1185, 386) * 60, 382, 16); near(walkHours(4600, 0, 336) * 60, 83, 3); });
 
 test("חיבור מנקודה לנקודה: שומר עד x ומ־y, והנקודות הקרובות נמצאות", () => { const A = tr(line(101)), B = tr(line(101, 10, 0, 300)), fa = M.flat(A), fb = M.flat(B), q = M.cutJoin(A, 400, B, 700); near(M.flat({ clips: q.a }).len, 400, 1); near(M.flat({ clips: q.b }).len, fb.len - 700, 1); const all = M.cutJoin(A, fa.len, B, 0); assert.equal(all.a, A.clips); assert.equal(all.b, B.clips); assert.ok(M.closest(A, B).dist <= all.gap + 1); });
+const J = (a, b) => { const A = tr(a), B = tr(b), fa = M.flat(A), fb = M.flat(B), j = S.joiner(fa, fb), ms = S.meets(fa, fb), q = j.best((r, k) => [j.ends(r, k), ...ms.flatMap(m => m.bs.map(d => [m.a, d]))]); return { A, B, fa, fb, j, ms, q }; };
+const made = ({ A, B, fb, q }) => { const b = q.rev ? M.reverseTrack(B) : B, y = q.rev ? fb.len - q.b : q.b, c = q.before ? M.cutJoin(b, y, A, q.a) : M.cutJoin(A, q.a, b, y); return { c, f: M.flat({ clips: [...c.a, ...c.b] }) }; };
+test("חיבור: חפיפה חלקית לא נכנסת פעמיים", () => {   // A הולך 0–600, B הולך 400–1000 על אותה דרך
+  const x = J(line(61), line(61, 10, 3, 400)), { c, f } = made(x); assert.ok(x.q.repeat < 80, "חזרה " + x.q.repeat); near(f.len, 1000, 40); assert.ok(c.gap < 8);
+});
+test("חיבור: מפגש בהצטלבות הוא בדיוק בנקודת החצייה, ובלי זנב", () => {   // נקודות דלילות, כדי שקפיצה לנקודה מוקלטת תיתפס
+  const A = [at(0, 0), at(290, 0), at(325, 0)], B = [at(300, 22), at(300, -9), at(300, -400)], x = J(A, B), { c, f } = made(x); assert.ok(c.gap < 1, "פער " + c.gap); assert.ok(f.pts.every(p => (p[0] - 35) * K < 301.5), "נשאר זנב"); near(f.len, 700, 25);
+});
+test("חיבור: מקצה לקצה נשאר ברירת המחדל כשאין חפיפה", () => { const x = J(line(51), line(51, 10, 0, 600)); assert.equal(x.q.rev, false); assert.equal(x.q.before, false); near(x.q.a, 500); near(x.q.b, 0); });
