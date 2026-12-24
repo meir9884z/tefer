@@ -93,6 +93,8 @@ export const restoreRange = (t, a, b) => { const r = range(t.clips, a, b); retur
 export const fillGap = (t, k, clip) => setClips(t, [...t.clips.slice(0, k), clip, ...t.clips.slice(k)]);     // k = הקליפ שאחרי הפער
 export const moveClip = (t, from, to) => { const c = t.clips.slice(), [x] = c.splice(from, 1); c.splice(to, 0, x); return setClips(t, c); };
 export const rotateStart = (t, d) => { const s = cutAt(t.clips, d); return setClips(t, [...s.clips.slice(s.k), ...s.clips.slice(0, s.k)]); };
+// כמה חסר כדי שהסוף ייגע בהתחלה. מסלול "מעגלי" יכול עדיין להשאיר רווח קטן שצריך לסגור
+export const openBy = t => { const f = flat(t); return f.pts.length > 1 ? hav(f.pts[0], f.pts[f.pts.length - 1]) : 0; };
 export const isLoop = t => { const f = flat(t); return f.len > 300 && hav(f.pts[0], f.pts[f.pts.length - 1]) < Math.max(60, f.len * .01); };
 // הסדר והכיוון שבהם שני מסלולים מתחברים בפער הקטן ביותר, בלי לשנות את כיוון הראשון אם אפשר
 export function joinOptions(A, B) {

@@ -657,7 +657,9 @@ function palette(box, t) {
 }
 // d: אם נבחרה גם נקודת התחלה, המעגל נסגר ומתחיל ממנה, בפעולה אחת
 export function closeLoop(d) {
-  const t = T(), f = M.flat(t), s = f.pts[0], e = f.pts.at(-1); setMode("connect", { title: "הפיכה למסלול מעגלי", sub: "איך חוזרים להתחלה?", from: e, to: s, over: f, others: [{ title: "חזרה באותה דרך", pts: f.gaps.length ? null : f.pts.slice().reverse().map(p => [p[0], p[1], p[2], null]), kind: "other", color: t.color }].filter(o => o.pts && SM.dedupe(t).saved < 300), done: c => { const x = M.setClips(t, [...t.clips, c]); commit(withTrack(d ? M.rotateStart(x, d) : x), "הפיכה למעגלי", { head: 0, msg: d ? "המסלול מעגלי, ומתחיל בנקודה שבחרתם" : "המסלול מעגלי" }); } });
+  const t = T(), f = M.flat(t), s = f.pts[0], e = f.pts.at(-1), gap = M.openBy(t);
+  if (gap <= 60 && f.len > 300) { closeMode(); const x = M.setClips(t, [...t.clips, M.mkClip("line", [e, s].map(p => [p[0], p[1], p[2], null]))]); return commit(withTrack(d ? M.rotateStart(x, d) : x), "הפיכה למעגלי", { head: 0, msg: `המעגל נסגר בקו ישר של ${km(gap)}` }); }   // רווח קטן נסגר מיד, בלי לשאול
+  setMode("connect", { title: "הפיכה למסלול מעגלי", sub: "איך חוזרים להתחלה?", from: e, to: s, over: f, others: [{ title: "חזרה באותה דרך", pts: f.gaps.length ? null : f.pts.slice().reverse().map(p => [p[0], p[1], p[2], null]), kind: "other", color: t.color }].filter(o => o.pts && SM.dedupe(t).saved < 300), done: c => { const x = M.setClips(t, [...t.clips, c]); commit(withTrack(d ? M.rotateStart(x, d) : x), "הפיכה למעגלי", { head: 0, msg: d ? "המסלול מעגלי, ומתחיל בנקודה שבחרתם" : "המסלול מעגלי" }); } });
 }
 // ניקוי כפילויות: אותו קטע שנכנס למסלול יותר מפעם אחת. כל מקום נשאר, רק החזרות יורדות
 modes.dups = { need: 1,

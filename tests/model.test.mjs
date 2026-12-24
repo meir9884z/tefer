@@ -105,3 +105,7 @@ test("חיבור שלושה מסלולים שנפגשים באמצע: עוברי
 test("חיבור הוא מהסוף להתחלה: מסלול שחוצה מסלול אחר באמצע לא נחתך", () => {
   const T = (id, l) => ({ id, clips: [M.mkClip("rec", xy(l))] }), r = S.chain([T("a", [[0, 0], [4000, 0]]), T("b", [[2000, -2000], [2000, 2000]])], { first: "a" }); near(r.reduce((s, p) => s + M.flat(p).len, 0), 8000, 40);
 });
+test("מסלול כמעט סגור הוא מעגלי, אבל עדיין אפשר לסגור את הרווח", () => {
+  const c = M.mkClip("rec", xy([[0, 0], [1000, 0], [1000, 1000], [20, 20]])), t = { id: "a", clips: [c] }, f = M.flat(t); assert.ok(M.isLoop(t)); near(M.openBy(t), 28, 2);
+  const x = M.setClips(t, [c, M.mkClip("line", [f.pts.at(-1), f.pts[0]])]); near(M.openBy(x), 0, .5); near(M.flat(x).len, f.len + M.openBy(t), 1); assert.equal(M.flat(x).gaps.length, 0);
+});

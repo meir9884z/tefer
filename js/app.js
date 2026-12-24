@@ -44,7 +44,7 @@ const acts = {
   newtrack() { const { t, a, b } = range(), c = M.slice(t, a, b), q = addTrack(`${t.name} · קטע`, c, P(), { srcs: t.srcs }); commit(q.p, "העתקה למסלול חדש", { head: 0, msg: "הקטע נפתח כמסלול חדש. המקור לא השתנה" }); },
   reverse() { const { t, a, b } = range(); commit(withTrack(partial() ? M.reverseRange(t, a, b) : M.reverseTrack(t)), partial() ? "היפוך קטע" : "היפוך כיוון", { msg: partial() ? "הקטע התהפך" : "כיוון ההליכה התהפך", head: partial() ? a : 0 }); },
   restore() { const { t, a, b } = range(); commit(withTrack(M.restoreRange(t, a, b)), "חזרה להקלטה", { msg: "ההקלטה המקורית חזרה" }); },
-  loop() { M.isLoop(T()) ? acts.start() : closeLoop(); },
+  loop() { M.openBy(T()) > 2 ? closeLoop() : acts.start(); },
   dups() { setMode("dups"); },
   start() { setMode("start", { d: S.sel?.a ?? S.pick ?? (S.tip ? S.head : null) }); },
   exit() { openExit(); },
