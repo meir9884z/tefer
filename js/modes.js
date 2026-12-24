@@ -461,11 +461,12 @@ modes.compare = {
 const OC = new WeakMap(), orig = l => { if (!OC.has(l[0])) OC.set(l[0], l.map(s => M.mkClip("rec", s))); const c = OC.get(l[0]); return c.length === l.length ? c : l.map(s => M.mkClip("rec", s)); };
 
 // ================= פרטים =================
+const OFF = new WeakMap(), offTrail = clips => { let q = OFF.get(clips); if (!q) { const ter = clips.filter(c => c.kind === "terrain" || c.est).map(c => c.pts); q = !ter.length ? Promise.resolve(0) : analyzeLines(ter, () => true).then(r => r.reports.reduce((s, x) => s + x.off - x.road, 0), () => { OFF.delete(clips); return -1; }); OFF.set(clips, q); q.then(v => q.v = v); } return q; };
 let I = null;
 modes.details = {
   async enter() { const t = T(); I = { at: "07:00" }; const my = I, seg = M.segments(t); zonesOn(seg).then(z => { if (I === my) { I.z = z; render(); } }); poisOn(t).then(p => { if (I === my) { I.pois = p; render(); } });
     // כמה באמת עובר מחוץ לשביל: קו שתוכנן ב״שטח״ הולך ברובו על דרכים, ולכן מודדים ולא סופרים את כולו
-    const ter = t.clips.filter(c => c.kind === "terrain" || c.est).map(c => c.pts); if (ter.length) analyzeLines(ter, () => I === my).then(r => r.reports.reduce((s, x) => s + x.off - x.road, 0), () => -1).then(v => { if (I === my) { I.off = v; render(); } }); },
+    offTrail(t.clips).then(v => { if (I === my && v) { I.off = v; render(); } }); },
   leave() { I = null; },
   html() {
     const t = T(), f = M.flat(t), s = stats(f), e = eles(f), mv = t.clips.every(c => c.kind === "rec" || c.kind === "clean") ? G.movingHours(f.pts) : null; let mg = 0; for (let d = 0; d < f.len; d += Math.max(30, f.len / 500)) mg = Math.max(mg, Math.abs(G.gradeAt(f.cum, e, G.lowerIdx(f.cum, d))));
@@ -487,40 +488,46 @@ async function poisOn(t) { const fcx = await loadData("pois").catch(() => null);
 
 // ================= שיתוף והורדה =================
 let E = null; const clean = s => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "מסלול";
+// מה משתפים: קודם מה שעובדים עליו עכשיו. אם מסומן קטע, הוא ראשון, כי את המרחק שלו רואים ליד הכפתור
+function shareOpts(sel) {
+  const t = T(), ed = changed(t), o = [], vis = P().tracks.filter(x => !x.hidden), base = t.name.replace(/ \((מעודכן|מקור)\)$/, "");
+  if (sel) o.push({ k: "sel", l: "הקטע שסימנתם", name: `${base}, קטע`, v: [M.keepRange(t, ...sel)] });
+  o.push({ k: "cur", l: esc(t.name), tag: ed ? "מעודכן" : "", name: ed ? `${base} (מעודכן)` : t.name, v: [t] });
+  if (ed) { const ids = new Set(t.srcs), L = Object.entries(P().sources).filter(([id]) => ids.has(id)).map(([, x]) => x), v = L.map(x => M.mkTrack(x.name || base, x.segs.filter(g => g.length > 1).map(g => M.mkClip("rec", g)), t.color)).filter(x => x.clips.length); if (v.length) o.push({ k: "orig", l: "המסלול המקורי, בלי השינויים", name: `${v.length === 1 ? v[0].name : base} (מקור)`, v }); }
+  if (vis.length > 1) o.push({ k: "all", l: `כל המסלולים במפה · ${n(vis.length)}`, name: P().name || t.name, v: vis });
+  return o;
+}
+const pickd = () => E.o.find(x => x.k === E.k), isOwn = v => v.some(t => { const q = offTrail(t.clips); return q.v == null ? t.clips.some(c => c.kind === "terrain" || c.est) : q.v < 0 || q.v > 40; });
 modes.export = {
-  enter() { const t = T(); E = { name: t.name, fmt: "gpx", all: false, times: true, wps: true }; if (P().waypoints.length === 0) E.wps = false; },
+  enter() { const sel = partial() ? selR() : null; E = { fmt: "gpx", times: true, wps: P().waypoints.length > 0, o: shareOpts(sel) }; E.k = E.o[0].k; const my = E; Promise.all(E.o.flatMap(x => x.v).map(t => offTrail(t.clips))).then(v => { if (E === my && S.mode === "export" && v.some(Boolean)) render(); }); },
   html() {
-    const v = E.all ? P().tracks.filter(t => !t.hidden) : [T()], segs = v.map(M.segments), hasT = segs.some(s => s.some(q => q.some(p => p[3] != null))), okT = segs.every(F.timesOk), g = v.reduce((s, t) => s + M.flat(t).gaps.length, 0), un = v.some(t => t.clips.some(c => c.kind === "terrain" || c.est)), many = P().tracks.filter(t => !t.hidden).length > 1;
-    const ed = !E.all && changed(T()); return { head: head("שיתוף המסלול", ed ? "כמו שהוא עכשיו, כולל כל השינויים" : ""), body: `<label><h4>שם</h4><input class="inp" id="e-n" value="${esc(E.name)}" maxlength="80" enterkeyhint="done"></label><div class="btns"><button class="primary" data-act="share">${ic("share")}וואטסאפ ושיתוף</button><button class="btn" data-act="save" style="flex:.55">${ic("down")}הורדה</button></div>
-      ${g ? `<div class="warn">יש ${g === 1 ? "פער אחד" : `${n(g)} פערים`} במסלול. הקובץ תקין, אבל באפליקציות אחרות הקו יופיע קטוע.</div>` : ""}${un ? `<div class="warn">המסלול כולל קטע מחושב שלא אומת בשטח. זה ייכתב גם בתיאור הקובץ.</div>` : ""}
+    const c = pickd(), v = c.v, segs = v.map(M.segments), hasT = segs.some(s => s.some(q => q.some(p => p[3] != null))), okT = segs.every(F.timesOk), g = v.reduce((s, t) => s + M.flat(t).gaps.length, 0);
+    return { head: head("שיתוף"), body: `${E.o.length > 1 ? `<div class="shp" role="radiogroup" aria-label="מה לשתף">${E.o.map(x => `<button role="radio" data-act="what" data-v="${x.k}" aria-checked="${x.k === E.k}"><i></i><span>${x.l}</span>${x.tag ? `<em>${x.tag}</em>` : ""}<b>${km(x.v.reduce((s, t) => s + M.flat(t).len, 0))}</b></button>`).join("")}</div>` : ""}
+      <label><h4>שם הקובץ</h4><input class="inp" id="e-n" value="${esc(c.name)}" maxlength="80" enterkeyhint="done"></label><div class="btns"><button class="primary" data-act="share">${ic("share")}וואטסאפ ושיתוף</button><button class="btn" data-act="save" style="flex:.55">${ic("down")}הורדה</button></div>
+      ${g ? `<div class="warn">יש ${g === 1 ? "פער אחד" : `${n(g)} פערים`} במסלול. הקובץ תקין, אבל באפליקציות אחרות הקו יופיע קטוע.</div>` : ""}${isOwn(v) && v.every(t => offTrail(t.clips).v != null) ? `<div class="warn">חלק מהקו תוכנן בשטח ולא נבדק. זה ייכתב גם בתיאור הקובץ.</div>` : ""}
       <h4 style="margin-top:12px">סוג הקובץ</h4><div class="seg">${[["gpx", "GPX"], ["kml", "KML"], ["geojson", "GeoJSON"]].map(([k, l]) => `<button data-act="fmt" data-v="${k}" aria-pressed="${E.fmt === k}">${l}</button>`).join("")}</div>
-      ${many ? sw("all", E.all, "כל המסלולים המוצגים", "קובץ אחד עם כמה מסלולים") : ""}${wpsFor(v).length ? sw("wps", E.wps, "כולל נקודות מסומנות") : ""}${hasT && E.fmt === "gpx" ? sw("times", E.times && okT, "זמני ההקלטה", okT ? "כבו אם לא רוצים לשתף מתי הלכתם" : "הוסרו: אחרי שינוי הסדר או הוספת קטעים הם כבר לא רציפים", !okT) : ""}${ed ? `<button class="lnk" data-act="orig">${ic("file")}שיתוף קובץ המקור, בלי השינויים</button>` : ""}` };
+      ${hasT && E.fmt === "gpx" ? sw("times", E.times && okT, "זמני ההקלטה", okT ? "כבו אם לא רוצים לשתף מתי הלכתם" : "הוסרו: אחרי שינוי הסדר או הוספת קטעים הם כבר לא רציפים", !okT) : ""}${P().waypoints.length ? `<div ${E.k !== "orig" && wpsFor(v).length ? "" : 'style="visibility:hidden" inert'}>${sw("wps", E.wps, "כולל נקודות מסומנות")}</div>` : ""}` };
   },
-  bind(B) { B.querySelector("#e-n").oninput = e => E.name = e.target.value; }, sw: { all(v) { E.all = v; }, wps(v) { E.wps = v; }, times(v) { E.times = v; } },
+  bind(B) { B.querySelector("#e-n").oninput = e => pickd().name = e.target.value; }, sw: { wps(v) { E.wps = v; }, times(v) { E.times = v; } },
   acts: {
-    fmt(e) { E.fmt = e.dataset.v; render(); }, save() { const f = makeFile(); download(f); done(); toast(`הקובץ ${esc(f.name)} ירד למכשיר`); },
-    orig() { send(origFile()); }, share() { send(makeFile()); },
+    what(e) { E.k = e.dataset.v; render(); }, fmt(e) { E.fmt = e.dataset.v; render(); }, save() { const f = makeFile(); download(f); done(); toast(`הקובץ ${esc(f.name)} ירד למכשיר`); }, share() { send(makeFile()); },
   },
 };
 async function send(f) {
       let can = false; try { can = !!navigator.canShare?.({ files: [f] }); } catch {}
-      if (can) try { await navigator.share({ files: [f], title: E.name }); return done(); } catch (e) { if (e.name === "AbortError") return; }
+      if (can) try { await navigator.share({ files: [f], title: pickd().name }); return done(); } catch (e) { if (e.name === "AbortError") return; }
       download(f); done(); setMode("sent", { f });
 }
-function origFile() {                          // הקווים, הגבהים והזמנים כמו שנקראו מהקובץ שנפתח
-  const ids = new Set(T().srcs), L = Object.entries(P().sources).filter(([id]) => ids.has(id)).map(([, s]) => s), name = L.length === 1 ? L[0].name || "מסלול" : "מקור " + T().name, d = { name, desc: "", tracks: L.map(s => ({ name: s.name, segs: s.segs })), waypoints: [], times: "auto" };
-  const [txt, mime] = E.fmt === "kml" ? [F.toKml(d), "application/vnd.google-earth.kml+xml"] : E.fmt === "geojson" ? [F.toGeoJson(d), "application/geo+json"] : [F.toGpx(d), "application/gpx+xml"]; return new File([txt], `${clean(name)} (מקור).${E.fmt}`, { type: mime });
-}
 let Z = null; modes.sent = { enter(d) { Z = d; }, html: () => ({ head: head("הקובץ ירד למכשיר"), body: `<div class="tip">הדפדפן הזה לא מאפשר לשלוח קובצי ${esc(Z.f.name.split(".").pop().toUpperCase())} ישירות לאפליקציה אחרת, לכן שמרנו אותו במכשיר.</div><p style="font-size:14px;line-height:1.6">בוואטסאפ: פותחים שיחה, לוחצים על צירוף, בוחרים <b>מסמך</b> ואז את <b dir="auto">${esc(Z.f.name)}</b> מתיקיית ההורדות.</p><div class="btns"><a class="btn" href="https://wa.me/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">פתיחת וואטסאפ</a><button class="btn" data-act="again">${ic("down")}הורדה שוב</button></div>` }), acts: { again() { download(Z.f); } } };
-// בפרויקט עם כמה מסלולים, קובץ של מסלול אחד מקבל רק את הנקודות שלידו
-const wpsFor = v => P().tracks.length < 2 || v.length === P().tracks.length ? P().waypoints : P().waypoints.filter(w => v.some(t => { const f = M.flat(t); return G.nearestOn(w.p, f.pts, f.cum).dist < 500; }));
+// כשמשתפים חלק מהפרויקט, הקובץ מקבל רק את הנקודות שלידו
+const wpsFor = v => E.k !== "sel" && (P().tracks.length < 2 || v.length === P().tracks.length) ? P().waypoints : P().waypoints.filter(w => v.some(t => { const f = M.flat(t); return G.nearestOn(w.p, f.pts, f.cum).dist < 500; }));
 export function makeFile() {
-  const v = E.all ? P().tracks.filter(t => !t.hidden) : [T()], name = E.name.trim() || "מסלול", un = v.some(t => t.clips.some(c => c.kind === "terrain" || c.est)), d = { name, desc: un ? "כולל קטע תכנון מחושב מחוץ לשביל, שלא אומת בשטח." : "", tracks: v.map(t => ({ name: E.all ? t.name : name, segs: M.segments(t) })), waypoints: E.wps ? wpsFor(v) : [], times: E.times ? "auto" : false };
+  const c = pickd(), v = c.v, name = c.name.trim() || "מסלול", d = { name, desc: isOwn(v) ? "כולל קטע תכנון מחושב מחוץ לשביל, שלא אומת בשטח." : "", tracks: v.map(t => ({ name: v.length > 1 ? t.name : name, segs: M.segments(t) })), waypoints: E.wps && E.k !== "orig" ? wpsFor(v) : [], times: E.times ? "auto" : false };
   const [txt, mime] = E.fmt === "kml" ? [F.toKml(d), "application/vnd.google-earth.kml+xml"] : E.fmt === "geojson" ? [F.toGeoJson(d), "application/geo+json"] : [F.toGpx(d), "application/gpx+xml"];
   return new File([txt], `${clean(name)}.${E.fmt}`, { type: mime });
 }
 function download(f) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-function done() { DB.addVersion(P(), "שותף: " + (E?.name || ""), false).catch(() => {}); if (S.mode === "export") closeMode(); }
+function done() { DB.addVersion(P(), "שותף: " + (E ? pickd().name : ""), false).catch(() => {}); if (S.mode === "export") closeMode(); }
 
 // ================= מסלול, נקודה, פרויקטים =================
 let Y = null;
