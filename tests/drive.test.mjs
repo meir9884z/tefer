@@ -1,0 +1,17 @@
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import { drives } from "../js/drive.js"; import { flat, mkClip, removeRange } from "../js/model.js";
+let seed = 3; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
+// legs: [מהירות במ׳/שנייה, שניות, דגימה]. רעש GPS של כמה מטרים
+function make(legs, noise = 4) { const out = []; let x = 0, y = 0, t = 1.77e9, h = .6; for (const [v, s, step = 4, hole] of legs) for (let k = 0; k < s; k += step) { h += rnd() * .25; const w = v * (1 + rnd() * .3); x += Math.cos(h) * w * step; y += Math.sin(h) * w * step; t += step; if (!hole) out.push([34.8 + (x + rnd() * noise) / 95900, 30.6 + (y + rnd() * noise) / 111000, 500, t * 1000]); } return out; }
+const F = (...segs) => flat({ clips: segs.map(s => mkClip("rec", s)) }), W = [1.2, 5400], len = s => F(make(s)).len;
+const near = (a, b, tol) => assert.ok(Math.abs(a - b) < tol, `${a} מול ${b}`);
+test("הליכה ואז נסיעה הביתה: רק הנסיעה נחתכת", () => { const p = make([W, [0, 300], [16, 1500], [0, 60]]), f = F(p), r = drives(f); assert.equal(r.cuts.length, 1); assert.ok(r.cuts[0].end); const w = f.cum[p.findIndex(q => q[3] >= (1.77e9 + 5400) * 1000)]; assert.ok(Math.abs(r.cuts[0].a - w) < 250, `חיתוך ${r.cuts[0].a} מול ${w}`); near(r.top, 58, 12); });
+test("רמזורים ופקקים לא קוטעים את הנסיעה, והליכה קצרה מהחניה הביתה נחתכת איתה", () => { const r = drives(F(make([W, [12, 200], [0, 90], [13, 120], [1.5, 200], [14, 400], [1.2, 240]]))); assert.equal(r.cuts.length, 1); assert.ok(r.cuts[0].end); });
+test("נסיעה בהתחלה, ונסיעה באמצע בין שתי הליכות", () => { const a = drives(F(make([[15, 600], W]))); assert.ok(a.cuts[0].start && !a.cuts[0].end); const b = drives(F(make([W, [15, 600], W]))); assert.equal(b.cuts.length, 1); assert.ok(!b.cuts[0].start && !b.cuts[0].end); });
+test("ריצה ואז נסיעה", () => assert.ok(drives(F(make([[3.2, 2400], [18, 900]])))?.cuts[0].end));
+test("בלי התראת שווא: הליכה, ריצה מהירה, אינטרוולים, אופניים, נסיעה שלמה, קפיצות מיקום", () => {
+  for (const s of [[W], [[5.2, 1500]], [[3, 600], [6.5, 60], [2, 90], [6.6, 60], [2, 90], [3, 600]], [[2.8, 1500], [9.5, 500], [3, 900], [10, 400]], [[6, 3600]], [[16, 3000]]]) assert.equal(drives(F(make(s))), null, JSON.stringify(s));
+  const p = make([W]); for (const i of [200, 201, 700, 1100]) { p[i][0] += .006; } assert.equal(drives(F(p)), null); });
+test("בלי שעות, או עם שעות הפוכות, אין ניחוש", () => { const p = make([W, [16, 900]]); assert.equal(drives(F(p.map(q => q.slice(0, 3)))), null); assert.equal(drives(F(p.slice().reverse())), null); });
+test("המסך כבה בזמן הנסיעה: הפער נחשב נסיעה, וההמשך נחתך", () => { const all = make([W, [16, 900], [0, 200], [1, 120], [16, 120]]), c = 1.77e9 + 5400, a = all.filter(q => q[3] / 1000 <= c + 30), b = all.filter(q => q[3] / 1000 > c + 800), f = F(a, b), r = drives(f); assert.ok(r.cuts[0].end); const x = removeRange({ clips: [mkClip("rec", a), mkClip("rec", b)] }, r.cuts[0].a, r.cuts[0].b); near(flat(x).len, r.walk, 5); assert.equal(flat(x).gaps.length, 0); });
+test("דגימה דלילה של פעם ב־30 שניות", () => assert.ok(drives(F(make([[1.2, 5400, 30], [17, 1200, 30]])))?.cuts[0].end));
+test("מסלולי הדוגמה לא מתריעים", () => { for (const n of "ab") { const s = fs.readFileSync(new URL(`../data/demo-${n}.gpx`, import.meta.url), "utf8"); const p = [...s.matchAll(/lat="([\d.]+)" lon="([\d.]+)"><ele>([\d.]+)<\/ele><time>([^<]+)/g)].map(m => [+m[2], +m[1], +m[3], Date.parse(m[4])]); assert.ok(p.length > 300); assert.equal(drives(F(p)), null); } });

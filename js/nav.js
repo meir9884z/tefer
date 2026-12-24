@@ -1,5 +1,5 @@
 // ניווט על המסלול: איפה אני, כמה נשאר, הפנייה הבאה, והתרעה כשיורדים מהמסלול
-import { updown, S, P, T, $, modes, setMode, closeMode, head, toast, hideToast, render, stats, eles, fc, ls, setSrc, esc, n, km, hm, M, G, ic } from "./core.js"; import { Follow, turns, turnBy } from "./follow.js"; import { download, lineTiles, nameMap } from "./offline.js"; import { hold, free, pocket, dim } from "./wake.js"; import { startRec, finishRec, recording, recNav } from "./rec.js";
+import { updown, S, P, T, $, modes, setMode, closeMode, head, toast, hideToast, render, stats, eles, fc, ls, setSrc, esc, n, km, hm, M, G, ic } from "./core.js"; import { Follow, turns, turnBy } from "./follow.js"; import { download, lineTiles, nameMap } from "./offline.js"; import { hold, free, pocket, dim } from "./wake.js"; import { startRec, finishRec, recording, recNav } from "./rec.js"; import { askDrive } from "./driveui.js";
 let N = null, au = null; const spin = '<span class="spin"></span>', KEY = "tf_nav", DIRS = ["צפון", "צפון־מזרח", "מזרח", "דרום־מזרח", "דרום", "דרום־מערב", "מערב", "צפון־מערב"], dir = b => DIRS[Math.round(b / 45) % 8];
 const pref = { voice: false, up: false, rec: true, ...JSON.parse(localStorage.getItem("tf_navp") || '{}') }, keep = () => localStorage.setItem("tf_navp", JSON.stringify(pref)), reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const track = () => N.rev ? M.reverseTrack(T()) : T(), clock = d => n(d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }));
@@ -21,7 +21,7 @@ modes.nav = {
   leave() {
     navigator.geolocation?.clearWatch(N?.w); clearInterval(N?.tick); removeEventListener("deviceorientationabsolute", compass); removeEventListener("deviceorientation", compass); S.map.off("dragstart", drag); N?.m?.remove(); const went = N?.go; N = null; free("nav"); window.speechSynthesis?.cancel();
     for (const s of ["nav-p", "nav-b"]) setSrc(s, fc([])); $("nav-top").hidden = true; document.body.classList.remove("navon"); if (Math.abs(S.map.getBearing()) > 1) S.map.easeTo({ bearing: 0, duration: 400 }); try { localStorage.removeItem(KEY); } catch {}
-    if (went && recNav()) setTimeout(() => { const r = finishRec({ active: false }); if (r) toast(`הניווט הסתיים. ההליכה נשמרה כמסלול · ${km(r.dist)}`, { ms: 8000 }); }, 0);
+    if (went && recNav()) setTimeout(() => { const r = finishRec({ active: false }); if (r && S.mode === "edit" && askDrive([r.t])) return; if (r) toast(`הניווט הסתיים. ההליכה נשמרה כמסלול · ${km(r.dist)}`, { ms: 8000 }); }, 0);
   },
   html() {
     const t = T(); if (!t) return { head: head("ניווט"), body: "" }; const f = N.f, s = stats(f);

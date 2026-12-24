@@ -284,3 +284,7 @@ svg.i, .t svg.i { stroke-width: 1.7; } svg.i .f { fill: var(--tint, var(--accent
 /* התאמה לעיוורון צבעים */
 :root[data-cv="rg"] { --go: #055749; --stop: #d9480f; }
 .cvs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin-top: 0.5rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: #dfe9c8; text-align: center; font-size: calc(12px * var(--f)); font-weight: 600; } .cvs svg { display: block; width: 100%; height: 1.375rem; }
+
+/* נסיעה שנקלטה בהקלטה */
+.tiles.t3 { grid-template-columns: repeat(3, 1fr); } .tiles b i { font-style: normal; font-size: calc(12px * var(--f)); font-weight: 500; color: var(--muted); } .btn.wide { width: 100%; margin-top: 0.5rem; }
+.carm { width: 1.875rem; height: 1.875rem; border-radius: 50%; background: #fff; color: var(--ink); display: grid; place-items: center; box-shadow: 0 1px 5px rgba(17,24,39,.3); pointer-events: none; } .carm svg { width: 1.1875rem; height: 1.1875rem; }
