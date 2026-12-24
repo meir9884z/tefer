@@ -477,35 +477,6 @@ function link(o, done) {
   setMode("connect", { title: o.title, sub: `${km(E.gap)} בקו אווירי`, from: E.from, to: E.to, ends: E, prefer: "trail", done: c => { const w = P().waypoints; guard([...new Set([...M.locksIn(E.X, w, E.x + 5, E.fx.len + 1), ...M.locksIn(E.Y, w, -1, E.y - 5)])].filter(l => G.nearestOn(l.p, c.pts, G.cumLen(c.pts)).dist > 60), () => done(E, c)); } });
 }
 
-// ================= סדר קטעים =================
-let K = null;
-modes.clips = { need: 1,
-  enter() { K = { i: 0, top: S.h.past.at(-1), un: 0 }; S.wide = () => fit([M.flat(T()).pts]); },
-  html() {
-    const t = T(), f = M.flat(t); K.i = Math.min(K.i, t.clips.length - 1); const c = t.clips[K.i];
-    return { head: head("סדר הקטעים", "החזיקו קטע וגררו כדי להזיז אותו", { extra: backFwd(kUn(), kRe()) }), body: `<div class="film">${t.clips.map((c, i) => { const g = f.gaps.find(g => g.clip === i), [a, b] = f.clipRange(i), e = eles(f).slice(f.start[i], f.start[i + 1]), k = Math.max(1, e.length >> 5); return (g ? `<button class="hole" data-act="gap" data-v="${i}" aria-label="חיבור הפער">${ic("plus")}</button>` : "") + `<div class="clip" role="button" tabindex="0" data-act="sel" data-v="${i}" aria-pressed="${i === K.i}"><b>${km(b - a)}</b>${spark(e.filter((_, j) => j % k === 0), t.color)}<span>${M.KINDS[c.kind]}</span></div>`; }).join("")}</div>
-      <div class="btns mvs"><div class="ba" dir="ltr"><button class="btn" data-act="mv" data-v="-1" ${K.i ? "" : "disabled"} aria-label="הזזה לפני הקטע הקודם">${ic("left")}לפני</button><button class="btn" data-act="mv" data-v="1" ${K.i < t.clips.length - 1 ? "" : "disabled"} aria-label="הזזה אחרי הקטע הבא">אחרי${ic("right")}</button></div><button class="btn" data-act="rv">${ic("rev")}היפוך</button><button class="btn red" data-act="rm" aria-label="מחיקת הקטע">${ic("del")}</button></div>` };
-  },
-  draw() { const f = M.flat(T()), [a, b] = f.clipRange(K.i); setSrc("alts", fc(sub(f, a, b).map(l => ls(l, { c: "#ffb800", on: true, dash: false })))); },
-  bind(B) { filmDrag(B.querySelector(".film")); },
-  undo() { if (kUn()) { S.h.undo(); K.un++; kDone(); } }, redo() { if (kRe()) { S.h.redo(); K.un--; kDone(); } },
-  acts: {
-    sel(e) { K.i = +e.dataset.v; render(); }, gap(e) { modes.connect.gap(M.flat(T()).gaps.find(g => g.clip === +e.dataset.v)); },
-    mv(e) { const j = K.i + +e.dataset.v; commit(withTrack(M.moveClip(T(), K.i, j)), "הזזת קטע"); K.i = j; render(); }, rv() { const t = T(); commit(withTrack(M.setClips(t, t.clips.map((c, i) => i === K.i ? M.revClip(c) : c))), "היפוך קטע"); },
-    rm() { const t = T(), f = M.flat(t), [a, b] = f.clipRange(K.i), i = K.i; guard(M.locksIn(t, P().waypoints, a - .01, b + .01), () => { commit(withTrack(M.setClips(t, t.clips.filter((_, j) => j !== i))), "מחיקת קטע", { msg: "הקטע נמחק", ghost: sub(f, a, b) }); if (!T() || T().clips.length < 2) closeMode(); }); },
-  },
-};
-// רק מה שנעשה במסך הזה. שינויים קודמים מבטלים במסך הראשי
-const kUn = () => S.h.past.length && S.h.past.at(-1) !== K.top, kRe = () => K.un > 0 && S.h.next.length;
-function kDone() { S.head = Math.min(S.head, M.flat(T()).len); hideToast(); save(); render(true); }
-function filmDrag(film) {
-  let d = null; const cs = () => [...film.querySelectorAll(".clip")];
-  film.addEventListener("pointerdown", e => { const el = e.target.closest(".clip"); if (!el) return; const go = () => { if (!d) return; d.on = true; learn("clip"); el.classList.add("lift"); el.setPointerCapture?.(e.pointerId); try { navigator.vibrate?.(12); } catch {} }; d = { el, i: +el.dataset.v, x: e.clientX, to: +el.dataset.v, tm: setTimeout(go, e.pointerType === "mouse" ? 90 : 230) }; });
-  film.addEventListener("pointermove", e => { if (!d) return; const dx = e.clientX - d.x; if (!d.on) { if (Math.abs(dx) > 8) { clearTimeout(d.tm); d = null; } return; } d.el.style.transform = `translateX(${dx}px) scale(1.05)`; const w = 109, c = cs(); d.to = Math.max(0, Math.min(c.length - 1, d.i + Math.round(dx / w))); c.forEach((x, i) => { if (x !== d.el) x.style.transform = i > d.i && i <= d.to ? `translateX(${-w}px)` : i < d.i && i >= d.to ? `translateX(${w}px)` : ""; }); });
-  const end = () => { if (!d) return; clearTimeout(d.tm); const { on, i, to } = d; d = null; if (!on) return; film.addEventListener("click", e => e.stopPropagation(), { capture: true, once: true }); setTimeout(() => { if (i !== to) { commit(withTrack(M.moveClip(T(), i, to)), "הזזת קטע"); K.i = to; } render(); }, 0); };
-  film.addEventListener("pointerup", end); film.addEventListener("pointercancel", () => { if (d) { clearTimeout(d.tm); d = null; render(); } }); film.addEventListener("touchmove", e => { if (d?.on) e.preventDefault(); }, { passive: false }); film.addEventListener("contextmenu", e => e.preventDefault());
-}
-
 // ================= קיצור למרחק יעד =================
 let X = null; const xCards = () => X.opts.map((o, i) => `<button class="opt" data-act="pick" data-v="${i}" aria-pressed="${i === X.on}"><h5>${o.title}</h5><span class="big">${km(o.len)}</span><span class="m">${o.note}</span></button>`).join("") || "<p>אין דרך לקצר לאורך הזה בלי לוותר על מקום ששמרתם במסלול.</p>";
 modes.shorten = { need: 1,
