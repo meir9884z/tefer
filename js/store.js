@@ -7,6 +7,8 @@ export const loadProject = id => run("projects", "readonly", s => s.get(id));
 export const listProjects = async () => { const d = await open(); return new Promise((ok, no) => { const out = [], r = d.transaction("projects").objectStore("projects").openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return ok(out.sort((a, b) => b.updated - a.updated)); const { id, name, updated, n } = c.value; out.push({ id, name, updated, n }); c.continue(); }; r.onerror = () => no(r.error); }); };
 export const deleteProject = async id => { await run("projects", "readwrite", s => s.delete(id)); for (const v of await listVersions(id)) await run("versions", "readwrite", s => s.delete(v.id)); };
 export const listVersions = async pid => (await run("versions", "readonly", s => s.index("pid").getAll(pid))).sort((a, b) => b.t - a.t);
+export const dropVersions = async l => { for (const v of l) await run("versions", "readwrite", s => s.delete(v.id)); };
+export const putVersions = async l => { for (const v of l) await run("versions", "readwrite", s => s.put(v)); };
 export async function addVersion(p, label, auto = true) {
   await run("versions", "readwrite", s => s.put({ id: p.id + ":" + Date.now(), pid: p.id, t: Date.now(), label, auto, p }));
   for (const v of (await listVersions(p.id)).filter(v => v.auto).slice(30)) await run("versions", "readwrite", s => s.delete(v.id));

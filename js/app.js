@@ -1,6 +1,6 @@
 // עלייה, ייבוא קבצים, חיפוש, שכבות וחיבור הכפתורים
 import { S, P, T, $, setOp, zonesOn, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, editTap, canSplit, initMap, esc, n, km, stats, M, G, ic, DB, tl } from "./core.js";
-import { openExit, openReplace, guard, bindFree, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js"; import { featLines, trailShare, offMarked } from "./match.js"; import { PEEK, showRanger } from "./ranger.js";
+import { messy } from "./smart.js"; import { closeLoop, openExit, openReplace, guard, bindFree, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js"; import { featLines, trailShare, offMarked } from "./match.js"; import { PEEK, showRanger } from "./ranger.js";
 import { createMap, applyLayers, layerState, loadData } from "./mapbase.js"; import { maps, mapsOpen } from "./maps.js"; import { parseFile } from "./formats.js"; import { intro } from "./intro.js"; import { tour, maybeTour } from "./tour.js"; import { resumeNav } from "./nav.js"; import { basics } from "./offline.js"; import { askDrive } from "./driveui.js"; import { ui as recUI, resumeRec } from "./rec.js"; import { completeEle, needsEle } from "./ele.js"; import { elevations } from "./route.js"; import { parseCoords } from "./coords.js"; import { find, loadPlaces, ready } from "./places.js";
 
 // ---------- ייבוא ----------
@@ -19,7 +19,7 @@ export async function importFiles(files) {
     if (first && p.name === "פרויקט חדש") p = { ...p, name: got[0].name }; p = { ...p, active: got[0].id }; if (S.mode !== "edit") closeMode(); commit(p, "פתיחת קובץ", { head: 0 }); if (then) setTimeout(() => { if (S.mode === "edit") { hideToast(); setMode(then); } }, 0); DB.addVersion(p, "נפתח: " + got[0].name).catch(() => {});
     const go = () => fit(got.map(t => M.flat(t).pts)); S.ready ? go() : S.onReady = go; if (!then && !bad.length && askDrive(got)) return;
   }
-  if (bad.length) toast(bad.join("<br>"), { err: true }); else if (note) toast(esc(note), { ms: 9000 }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else hideToast();
+  const dz = got.find(messy); if (bad.length) toast(bad.join("<br>"), { err: true }); else if (dz) toast("יש במסלול קטעים שחוזרים שוב ושוב", { act: "לנקות", fn: () => { if (S.mode !== "edit") closeMode(); if (P().tracks.some(t => t.id === dz.id)) { activate(dz.id); setMode("dups"); } }, ms: 12000 }); else if (note) toast(esc(note), { ms: 9000 }); else if (P().tracks.filter(t => !t.hidden).length > 1) toast(got.length > 1 ? `${n(got.length)} מסלולים נטענו` : "המסלול נוסף", { act: "לחבר ביניהם", fn: () => setMode("join"), ms: 8000 }); else hideToast();
 }
 $("file").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; await importFiles(f); };
 let after = null; const pick = then => { after = typeof then === "string" ? then : null; $("file").click(); };
@@ -44,17 +44,15 @@ const acts = {
   newtrack() { const { t, a, b } = range(), c = M.slice(t, a, b), q = addTrack(`${t.name} · קטע`, c, P(), { srcs: t.srcs }); commit(q.p, "העתקה למסלול חדש", { head: 0, msg: "הקטע נפתח כמסלול חדש. המקור לא השתנה" }); },
   reverse() { const { t, a, b } = range(); commit(withTrack(partial() ? M.reverseRange(t, a, b) : M.reverseTrack(t)), partial() ? "היפוך קטע" : "היפוך כיוון", { msg: partial() ? "הקטע התהפך" : "כיוון ההליכה התהפך", head: partial() ? a : 0 }); },
   restore() { const { t, a, b } = range(); commit(withTrack(M.restoreRange(t, a, b)), "חזרה להקלטה", { msg: "ההקלטה המקורית חזרה" }); },
-  loop() {
-    const t = T(), f = M.flat(t);  if (M.isLoop(t)) return acts.start();
-    const s = f.pts[0], e = f.pts[f.pts.length - 1]; setMode("connect", { title: "הפיכה למסלול מעגלי", sub: "איך חוזרים להתחלה?", from: e, to: s, over: f, others: [{ title: "חזרה באותה דרך", pts: f.gaps.length ? null : f.pts.slice().reverse().map(p => [p[0], p[1], p[2], null]), kind: "other", color: t.color }].filter(o => o.pts), done: c => commit(withTrack(M.setClips(t, [...t.clips, c])), "הפיכה למעגלי", { msg: "המסלול מעגלי" }) });
-  },
-  start() { setMode("start", { d: S.pick ?? (S.tip ? S.head : null) }); },
+  loop() { M.isLoop(T()) ? acts.start() : closeLoop(); },
+  dups() { setMode("dups"); },
+  start() { setMode("start", { d: S.sel?.a ?? S.pick ?? (S.tip ? S.head : null) }); },
   exit() { openExit(); },
 };
 $("panel").addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; const a = b.dataset.act; (S.mode !== "edit" && modes[S.mode].acts?.[a] || acts[a])?.(b); });
 $("panel").addEventListener("change", e => { const k = e.target.dataset?.sw; if (k) { modes[S.mode].sw?.[k]?.(e.target.checked); render(); } });
 $("panel").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input.inp")) e.target.blur(); if ((e.key === "Enter" || e.key === " ") && e.target.matches(".clip,.st")) { e.preventDefault(); e.target.click(); } });
-$("tracks").addEventListener("click", e => { const b = e.target.closest("[data-track]"); if (!b) return; const id = b.dataset.track; if (id === "+") return pick(); if (id === "new") return freshStart(); if (S.mode !== "edit") closeMode(); if (id === P().active) setMode("track"); else { if (P().tracks.find(t => t.id === id).hidden) quiet(withTrack({ ...P().tracks.find(t => t.id === id), hidden: false })); activate(id); fit([M.flat(T()).pts]); } });
+$("tracks").addEventListener("click", e => { const b = e.target.closest("[data-track]"); if (!b) return; const id = b.dataset.track; if (id === "+") return pick(); if (id === "new") return freshStart(); if (id === "all") return setMode("tracks"); if (S.mode !== "edit") closeMode(); if (id === P().active) setMode("track"); else { if (P().tracks.find(t => t.id === id).hidden) quiet(withTrack({ ...P().tracks.find(t => t.id === id), hidden: false })); activate(id); fit([M.flat(T()).pts]); } });
 addEventListener("keydown", e => { if (e.target.matches("input")) return; const z = (e.metaKey || e.ctrlKey) && e.code === "KeyZ"; if (z) { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (e.key === "Escape") { if (S.mode !== "edit") closeMode(); else if (S.sel || S.pick != null) acts.unsel(); } else if ((e.key === "Delete" || e.key === "Backspace") && S.mode === "edit" && S.sel) acts.del(); else if (e.code === "KeyS" && !e.metaKey && !e.ctrlKey && S.mode === "edit" && T()) acts.split(); });
 
 // ---------- שכבות ----------

@@ -353,3 +353,11 @@ body:has(#seam) .quick { visibility: hidden; }
 /* מספרי המפגשים על המפה, אותם מספרים כמו בכפתורים */
 .meetp { width: 1.375rem; height: 1.375rem; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--ink); color: #fff; font: 700 calc(11px * var(--f))/1 Heebo; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(17,24,39,.35); cursor: pointer; } .meetp::after { content: ""; position: absolute; inset: -0.5rem; }
 .nodem.one { padding: 0.1875rem; border-radius: 0.8125rem; } .nodem.one button { height: 2.5rem; padding: 0 0.75rem; }
+
+/* לפני ואחרי ניקוי כפילויות */
+.bfaf { display: flex; align-items: center; justify-content: center; gap: 1.25rem; padding: 0.5rem 0; } .bfaf div { text-align: center; } .bfaf small { display: block; color: var(--muted); font-size: calc(12px * var(--f)); } .bfaf b { font-size: calc(21px * var(--f)); font-weight: 700; } .bfaf svg.i { width: 1.25rem; height: 1.25rem; color: var(--muted); }
+/* כל המסלולים */
+.alltr { margin-top: 0.5rem; } .alltr li { display: flex; align-items: center; gap: 0.625rem; } .alltr li > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 0.625rem; } .alltr li > button > span { min-width: 0; text-align: right; } .alltr small { display: block; } .alltr b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .alltr i { width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--c); flex: none; } .alltr .sw { flex: none; }
+/* ציור בעכבר: לצייר או להזיז את המפה */
+#handsw { position: fixed; z-index: 4; top: 1rem; left: 1rem; padding: 0.375rem; border-radius: 0.875rem; text-align: center; } #handsw .seg button { padding: 0.4375rem 0.875rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; white-space: nowrap; } #handsw .seg svg.i { width: 1rem; height: 1rem; } #handsw small { display: block; padding: 0.3125rem 0.25rem 0.0625rem; color: var(--muted); font-size: calc(11.5px * var(--f)); }
+body[data-pen="pen"] .maplibregl-canvas-container.maplibregl-interactive { cursor: crosshair; } body[data-pen="hand"] .maplibregl-canvas-container.maplibregl-interactive, body.spc .maplibregl-canvas-container.maplibregl-interactive { cursor: grab; } body.panning .maplibregl-canvas-container.maplibregl-interactive { cursor: grabbing; }

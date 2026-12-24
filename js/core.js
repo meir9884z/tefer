@@ -1,5 +1,5 @@
 // ליבת הממשק: מצב, ציור על המפה, ציר העריכה וכלי הבסיס
-import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
+import { dedupe, messy } from "./smart.js"; import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
 import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData, POI, cv, cvc, trailCol, applyLayers } from "./mapbase.js";
 import { lesson, learn, tick, hop, hopValue } from "./teach.js"; import { sheet } from "./sheet.js";
 export const $ = id => document.getElementById(id);
@@ -91,13 +91,13 @@ export function initMap(map) {
   const add = (id, source, paint, extra = {}) => map.addLayer({ id, type: "line", source, layout: J, paint, ...extra });
   const act = ["get", "act"], op = ["get", "op"];
   add("orig-l", "orig", { "line-color": "#111827", "line-width": w(2, 3.5), "line-opacity": .75, "line-dasharray": [1, 1.8] });
-  add("trk-c", "trk", { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 5.7, 4.4], 15, ["case", act, 11, 7.6]], "line-opacity": ["get", "cs"] });
-  add("sel-c", "sel", { "line-color": "#ffb800", "line-width": w(8.7, 16) }); add("sel-w", "sel", { "line-color": "#fff", "line-width": w(5.1, 9.6) });
-  const tl = { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 3.6, 2.5], 15, ["case", act, 6.9, 4.5]], "line-opacity": op };
+  add("trk-c", "trk", { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 7.2, 6.2], 15, ["case", act, 11.8, 9.2]], "line-opacity": ["get", "cs"] });
+  add("sel-c", "sel", { "line-color": "#ffb800", "line-width": w(9.6, 16.4) }); add("sel-w", "sel", { "line-color": "#fff", "line-width": w(6, 10) });
+  const tl = { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, ["case", act, 4.4, 3.6], 15, ["case", act, 7.3, 5.7]], "line-opacity": op };
   add("trk-l", "trk", tl, { filter: ["!=", ["get", "k"], "terrain"] }); add("trk-d", "trk", { ...tl, "line-dasharray": [1.4, 1.7] }, { filter: ["==", ["get", "k"], "terrain"] });
-  add("sel-l", "sel", { "line-color": ["get", "c"], "line-width": w(3.6, 6.9) });
+  add("sel-l", "sel", { "line-color": ["get", "c"], "line-width": w(4.4, 7.3) });
   add("gap-l", "gaps", { "line-color": "#b3195a", "line-width": 2, "line-dasharray": [1, 2.2], "line-opacity": .8 });
-  add("ghost-l", "ghost", { "line-color": ["coalesce", ["get", "c"], "#111827"], "line-width": w(3, 6), "line-opacity": .5, "line-opacity-transition": { duration: 600 } });
+  add("ghost-l", "ghost", { "line-color": ["coalesce", ["get", "c"], "#111827"], "line-width": w(4, 6.6), "line-opacity": .5, "line-opacity-transition": { duration: 600 } });
   add("alts-c", "alts", { "line-color": "#fff", "line-width": ["case", ["get", "on"], 10, 6] }); add("alts-l", "alts", { "line-color": ["get", "c"], "line-width": ["case", ["get", "on"], 5.5, 3], "line-opacity": ["case", ["get", "on"], 1, .6] }, { filter: ["!", ["get", "dash"]] }); add("alts-d", "alts", { "line-color": ["get", "c"], "line-width": ["case", ["get", "on"], 5.5, 3], "line-opacity": ["case", ["get", "on"], 1, .6], "line-dasharray": [1.4, 1.7] }, { filter: ["get", "dash"] });
   add("draft-c", "draft", { "line-color": "#fff", "line-width": 9.8 }); add("draft-l", "draft", { "line-color": ["get", "c"], "line-width": 5.7 });
   const cv = document.createElement("canvas"); cv.width = cv.height = 36; const g = cv.getContext("2d"); g.lineCap = g.lineJoin = "round"; for (const [w, c] of [[11, "rgba(17,24,39,.82)"], [5.4, "#fff"]]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(13, 9); g.lineTo(23, 18); g.lineTo(13, 27); g.stroke(); } map.addImage("tf-dir", g.getImageData(0, 0, 36, 36), { pixelRatio: 3 });   // השם "arrow" תפוס במפת הבסיס, ולכן הופיע שם חץ אפור במקום שלנו
@@ -122,7 +122,7 @@ function kmIcon(k, again) {
 export function drawKm() {
   if (!S.ready) return; kmK = kmKey(); const m = modes[S.mode], f = m.line ? m.line() : endsF(), out = []; if (!f || f.len < 1000) return setSrc("km", fc([]));
   const from = m.from?.() || 0, st = kmStep(), at = d => { const p = G.pointAt(f.pts, f.cum, d); return [p, S.map.project([p[0], p[1]])]; }, tips = [at(from)[1], ...(from ? [] : [at(f.len)[1]]), ...(m.dots?.() || []).map(p => S.map.project([p[0], p[1]]))], ends = from ? 1 : 2, op = Math.max(.35, T()?.op ?? 1);
-  for (let k = st; k * 1000 < f.len; k += st) { const [p, q] = at((from + k * 1000) % f.len); if (tips.some((e, i) => Math.hypot(e.x - q.x, e.y - q.y) < (i < ends ? 21 : 12))) continue; out.push(ptf(p, { i: kmIcon(k), op, z: k % 10 ? k % 5 ? 2 : 1 : 0 })); }
+  for (let k = st; k * 1000 < f.len - (m.open?.() ? from : 0); k += st) { const [p, q] = at((from + k * 1000) % f.len); if (tips.some((e, i) => Math.hypot(e.x - q.x, e.y - q.y) < (i < ends ? 21 : 12))) continue; out.push(ptf(p, { i: kmIcon(k), op, z: k % 10 ? k % 5 ? 2 : 1 : 0 })); }
   setSrc("km", fc(out));
 }
 function ghostLine(lines) { if (reduce()) return; setSrc("ghost", fc(lines.map(l => ls(l)))); S.map.setPaintProperty("ghost-l", "line-opacity", .55); setTimeout(() => { if (S.mode === "edit") S.map.setPaintProperty("ghost-l", "line-opacity", 0); }, 60); setTimeout(() => { if (S.mode === "edit") { setSrc("ghost", fc([])); } S.map.setPaintProperty("ghost-l", "line-opacity", .5); }, 750); }
@@ -188,7 +188,7 @@ function drawFrom() {
   fromM?.remove(); fromM = null; const t = T(); if (!t || t.hidden || S.mode !== "edit" || S.pick == null || !canStart(t, S.pick)) return; const el = document.createElement("div"), f = M.flat(t); el.className = "nodem one"; el.innerHTML = `<button>${ic("begin")}להתחיל מכאן</button>`;
   el.onclick = e => { e.stopPropagation(); if (e.target.closest("button")) startAt(S.pick); }; const p = G.pointAt(f.pts, f.cum, S.pick); fromM = new maplibregl.Marker({ element: el }).setLngLat([p[0], p[1]]).addTo(S.map); fromPos(fromM, p);
 }
-export const canStart = (t, d) => d != null && M.isLoop(t) && d > 5 && d < M.flat(t).len - 5;
+export const inner = (t, d) => d != null && d > 5 && d < M.flat(t).len - 5, canStart = (t, d) => d != null && M.isLoop(t) && d > 5 && d < M.flat(t).len - 5;
 export function startAt(d) {
   const t = T(), x = M.rotateStart(t, d), g = M.flat(x).gaps, more = g.length > M.flat(t).gaps.length; hideToast();
   commit(withTrack(x), "שינוי נקודת ההתחלה", { head: 0, msg: more ? `המסלול מתחיל כאן. נשאר פער של ${mt(Math.max(...g.map(q => q.len)))} במקום ההתחלה הקודם` : "המסלול מתחיל ונגמר כאן" });
@@ -229,17 +229,17 @@ function liveStats(headOnly) {
   if (more) more.innerHTML = [["peak", "נקודה גבוהה", s.max == null ? "—" : `${n(Math.round(s.max))} מ׳`], ["low", "נקודה נמוכה", s.min == null ? "—" : `${n(Math.round(s.min))} מ׳`], ["slope", "שיפוע מרבי", s.ele ? n(Math.round(mg) + "%") : "—"]].map(([i, l, x]) => `<div><small>${ic(i)}${l}</small><b>${x}</b></div>`).join("");
   el.innerHTML = `<b>${ic("walk")}${km(s.dist)}${partial() ? ` <small>/ ${n((f.len / 1000).toFixed(1))}</small>` : ""}</b><span>${updown(s)}<span class="sx">${ic("clock")}<span>כ־${hm(s.h)}</span></span></span>`;
 }
-const tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
+const dup = t => { const q = dedupe(t); return q.saved > 300 ? q : null; }, tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
 let toolKey = "";
 function renderTools() {
   const t = T(), f = M.flat(t), [a, b] = selR(), k = JSON.stringify([partial(), S.pick != null, t.id, changed(t), canSplit(t), t.clips.some(c => c.kind === "rec"), !!S.board, M.canRestore(t, a, b), M.isLoop(t), f.gaps.length, t.clips.length > 1, P().tracks.length > 1]); if (k === toolKey && $("pb").querySelector(".tools")) return; toolKey = k;
   const paste = S.board ? tb("paste", "paste", "הדבקה") : "", rest = M.canRestore(t, a, b) ? tb("restore", "restore", "להקלטה המקורית") : "";
   $("pb").innerHTML = `<div class="tools" role="toolbar">${partial()
-    ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("look", "half", "נראות במפה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + paste + tb("unsel", "x", "ביטול בחירה")
-    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("look", "half", "נראות במפה") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + (M.isLoop(t) ? tb("start", "begin", "נקודת התחלה") : tb("loop", "loop", "הפיכה למעגלי")) + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
+    ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("start", "begin", "התחלה מכאן") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("look", "half", "נראות במפה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + paste + tb("unsel", "x", "ביטול בחירה")
+    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + tb("start", "begin", "התחלה מכאן") + (dup(t) ? tb("dups", "copy", "ניקוי כפילויות", messy(t) ? "main" : "") : "") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("join", "join", "חיבור מסלולים") + (t.clips.length > 1 ? tb("clips", "film", "סדר קטעים") : "") + tb("look", "half", "נראות במפה") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + (M.isLoop(t) ? "" : tb("loop", "loop", "הפיכה למעגלי")) + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
 }
 export function render(animate) {
-  const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
+  if (modes[S.mode].need && !T()) return closeMode(); const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
   if (S.mode === "edit") {
     if (!t) { toolKey = ""; $("ph").innerHTML = `<div class="ttl">מסלול חדש<small>מציירים על המפה, או פותחים קובץ קיים</small></div>${S.h.past.length || S.h.next.length ? backFwd(S.h.past.length, S.h.next.length) : ""}`; $("pb").innerHTML = `<div class="body"><button class="primary" data-act="drawnew">${ic("pen")}יצירת מסלול חדש</button><div class="btns"><button class="btn" data-act="open">${ic("file")}פתיחת קובץ</button><button class="btn" data-act="demo">${ic("path")}מסלול לדוגמה</button></div><div class="btns"><button class="btn" data-act="opennav">${ic("nav")}ניווט לפי קובץ</button><button class="btn" data-act="offmaps">${ic("down")}מפות בלי קליטה</button></div><button class="btn" style="width:100%;margin-top:8px" data-act="exit">${ic("exit")}אני בשטח בלי שביל. איך יוצאים?</button><p class="note">קובץ מוואטסאפ: שומרים בקבצים או בהורדות, ופותחים מכאן. נקראים GPX, KML, KMZ, TCX, FIT ו־GeoJSON.</p></div>`; }
     else {
@@ -253,7 +253,7 @@ export function render(animate) {
   S.same = S.mode; cutEdge(); S.onRender?.(); renderMap(); m?.draw?.(); S.sheet?.sync(); tick();
 }
 function renderChips() {
-  const p = P(); $("tracks").innerHTML = (p.tracks.length ? `<button class="chipt glass fresh" data-track="new" title="מנקה את המסך. מה שפתוח עכשיו נשמר בפרויקטים שלי">${ic("page")}מסלול חדש</button>` : "") + p.tracks.map(t => `<button class="chipt glass ${t.hidden ? "off" : ""}" style="--c:${t.color}" data-track="${t.id}" aria-pressed="${t.id === p.active}"><i></i><span>${esc(t.name)}</span>${t.id === p.active ? ic("more") : ""}</button>`).join("") + (p.tracks.length ? `<button class="chipt glass" data-track="+" aria-label="הוספת מסלול">${ic("plus")}הוספה</button>` : "");
+  const p = P(); $("tracks").innerHTML = (p.tracks.length ? `<button class="chipt glass fresh" data-track="new" title="מנקה את המסך. מה שפתוח עכשיו נשמר בפרויקטים שלי">${ic("page")}מסלול חדש</button>` : "") + p.tracks.map(t => `<button class="chipt glass ${t.hidden ? "off" : ""}" style="--c:${t.color}" data-track="${t.id}" aria-pressed="${t.id === p.active}"><i></i><span>${esc(t.name)}</span>${t.id === p.active ? ic("more") : ""}</button>`).join("") + (p.tracks.length > 1 ? `<button class="chipt glass" data-track="all">${ic("list")}כל המסלולים</button>` : "") + (p.tracks.length ? `<button class="chipt glass" data-track="+" aria-label="הוספת מסלול">${ic("plus")}הוספה</button>` : "");
   if (p.active !== S.chip) { const first = S.chip === undefined; S.chip = p.active; $("tracks").querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: first || reduce() ? "auto" : "smooth" }); }
 }
 new ResizeObserver(() => { const h = $("panel").offsetHeight; document.documentElement.style.setProperty("--panel-h", `calc(${h}px + var(--edge) - .5rem)`); cutEdge(); if ($("panel").classList.contains("moving")) return; document.body.classList.toggle("tall", h > innerHeight * .5); S.refit?.(); }).observe($("panel"));

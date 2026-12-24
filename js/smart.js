@@ -1,5 +1,5 @@
 // כלים חכמים: ניקוי GPS, חפיפות ומפגשים, קיצור לפי מרחק
-import { hav, nearestOn, passes, pointAt, projSeg, lineLen } from "./geo.js";
+import { hav, nearestOn, passes, pointAt, projSeg, lineLen } from "./geo.js"; import { flat, removeRange } from "./model.js";
 const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1] || 0; };
 
 export function gpsIssues(pts) {
@@ -62,6 +62,24 @@ export function selfOverlap(f, tol = 20) {
   for (const p of S) if (near(p).some(i => S[i][2] < p[2] - 150 && hav(p, S[i]) <= tol)) hit++;
   return S.length ? hit / S.length : 0;
 }
+// הקטע הכי ארוך שאפשר להוריד בלי לאבד אף מקום: כל מה שבו מופיע במסלול שוב, והקו נשאר רציף (התחלה, סוף, או יציאה וחזרה לאותה נקודה)
+export function repeated(f) {
+  const st = Math.max(10, f.len / 3000), S = sample(f, st), n = S.length, tol = 12 + st / 2, near = hash(S, tol * 1.3), K = Math.ceil(50 / st), gap = Math.ceil(35 / st) + 1, lo = new Int32Array(n).fill(n), hi = new Int32Array(n).fill(-1), hits = []; let thrice = 0;
+  const ok = (i, j) => hav(S[i], S[j]) <= tol, along = (i, j, s) => { let c = 0; for (const k of [-K, K]) { const a = S[i + k], b = S[j + k * s]; if (a && b) { if (hav(a, b) <= tol * 1.6) return true; c++; } } return !c; };      // לא מספיק להיות קרוב: צריך ללכת יחד, אחרת פיתול של שביל נחשב חזרה
+  for (let i = 0; i < n; i++) { const m = near(S[i]).filter(j => Math.abs(i - j) > gap && ok(i, j) && (along(i, j, 1) || along(i, j, -1))).sort((a, b) => a - b); hits.push(m); let runs = 0; m.forEach((j, k) => { if (!k || j - m[k - 1] > gap) runs++; }); if (runs > 1) thrice += st; if (m.length) { lo[i] = m[0]; hi[i] = m[m.length - 1]; } }
+  let best = null; const put = (a, b, pref) => { const d = S[b][2] - S[a][2], s = d + pref; if (d >= 150 && (!best || s > best.s)) best = { a: a ? S[a][2] : 0, b: b === n - 1 ? f.len : S[b][2], s }; };
+  for (let a = 0; a < n; a++) { if (hi[a] < 0) continue; let far = n, b = a; for (; b < n; b++) { if (hi[b] < 0) break; const x = lo[b] < a ? n : hi[b]; far = Math.min(far, x); if (far <= b) break; } b--; if (b <= a) continue; if (b === n - 1) put(a, b, 60); if (!a) put(a, b, 0); for (const j of hits[a]) if (j > a && j <= b && ok(a, j)) put(a, j, 0); }
+  return { cut: best && !(best.a <= 0 && best.b >= f.len) ? [best.a, best.b] : null, thrice };
+}
+const RP = new WeakMap();
+// המסלול בלי חזרות מיותרות. thrice = כמה מטרים הולכים שלוש פעמים ויותר, סימן כמעט בטוח לתקלה
+export function dedupe(t) {
+  let r = RP.get(t.clips); if (r) return r; let x = t, thrice = 0; const L = flat(t).len;
+  for (let i = 0; i < 12; i++) { const f = flat(x); if (f.len < 300) break; const q = repeated(f); if (!i) thrice = q.thrice; if (!q.cut) break; const y = removeRange(x, ...q.cut); if (!y.clips.length || flat(y).gaps.length > f.gaps.length) break; x = y; }
+  r = { clips: x.clips, saved: L - flat(x).len, thrice }; RP.set(t.clips, r); return r;
+}
+// תקלה, ולא חזרה מכוונת: חלק ניכר מהמסלול עובר באותו מקום שלוש פעמים ויותר
+export const messy = t => { const q = dedupe(t); return q.saved > 300 && q.thrice > Math.max(300, flat(t).len * .1); };
 // מקומות שבהם אפשר לעבור ממסלול למסלול: תחילת וסוף כל רצף קרבה
 export function meets(A, B, tol = 30) {
   const S = sample(A, Math.max(10, A.len / 5000)), Q = sample(B, 10), near = hash(Q, tol * 1.5), out = []; let run = null;

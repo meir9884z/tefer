@@ -82,3 +82,13 @@ test("נקודת התחלה במסלול מעגלי: האורך נשמר, ומת
   const P = [...line(51), ...Array.from({ length: 50 }, (_, i) => at(500, (i + 1) * 10)), ...Array.from({ length: 50 }, (_, i) => at(490 - i * 10, 500)), ...Array.from({ length: 50 }, (_, i) => at(0, 490 - i * 10))], t = tr(P), r = M.rotateStart(t, 700), f = M.flat(r);
   assert.ok(M.isLoop(t) && M.isLoop(r)); near(f.len, len(t), 1); assert.ok(hav(f.pts[0], at(500, 200)) < 1); assert.ok(hav(f.pts.at(-1), at(500, 200)) < 1); assert.equal(f.gaps.length, 0);
 });
+const xy = l => { const o = []; for (let i = 0; i < l.length - 1; i++) { const n = Math.ceil(Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) / 10); for (let k = 0; k < n; k++) o.push(at(l[i][0] + (l[i + 1][0] - l[i][0]) * k / n, l[i][1] + (l[i + 1][1] - l[i][1]) * k / n)); } o.push(at(...l.at(-1))); return o; };
+test("ניקוי כפילויות: אותו מסלול שחובר שלוש פעמים חוזר למעגל אחד", () => {
+  const A = xy([[0, 0], [2000, 0], [2000, 1000]]), x = xy([[0, 0], [0, 1000], [2000, 1000]]), t = tr([...A, ...A.slice().reverse(), ...x, ...A.slice(-60).reverse()]), q = S.dedupe(t), r = { clips: q.clips };
+  near(len(t), 3000 * 3 + 590, 30); near(len(r), 6000, 40); assert.ok(M.isLoop(r)); assert.equal(M.flat(r).gaps.length, 0); assert.ok(q.thrice > 300);
+});
+test("ניקוי כפילויות: מסלול רגיל, פיתולים צפופים ושלוחה לתצפית לא נחתכים", () => {
+  const z = []; for (let i = 0; i < 20; i++) z.push([i % 2 ? 0 : 120, i * 14], [i % 2 ? 120 : 0, i * 14]); near(S.dedupe(tr(xy(z))).saved, 0, 1);
+  const l = tr(xy([[0, 0], [1000, 0], [1000, 1000], [0, 1000], [0, 0]])); near(S.dedupe(l).saved, 0, 20); const v = S.dedupe(tr(xy([[0, 0], [1000, 0], [1000, 400], [1000, 0], [2000, 0]]))); near(v.saved, 0, 1); assert.equal(v.thrice, 0);
+});
+test("ניקוי כפילויות: הלוך ושוב נשאר הלוך, בכיוון המקורי", () => { const a = xy([[0, 0], [2000, 0]]), q = S.dedupe(tr([...a, ...a.slice().reverse()])), f = M.flat({ clips: q.clips }); near(f.len, 2000, 60); assert.ok(hav(f.pts[0], at(0, 0)) < 1); assert.equal(q.thrice, 0); });
