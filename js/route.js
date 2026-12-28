@@ -1,5 +1,5 @@
 // שירותי ניתוב, הצמדה וגבהים
-import { hav, lineLen, bbox, simplify, lerpPt, densify, cumLen, nearestOn, pointAt } from "./geo.js"; import { stitch, localMatch } from "./match.js";
+import { hav, lineLen, bbox, simplify, lerpPt, densify, cumLen, nearestOn, pointAt } from "./geo.js"; import { stitch, faithful, localMatch } from "./match.js";
 import { px, py } from "./terrain-core.js";
 const VH = "https://valhalla1.openstreetmap.de/", BR = "https://brouter.de/brouter";
 const net = async (url, opt = {}, ms = 15000) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { ...opt, signal: c.signal }); if (!r.ok) throw new Error("http " + r.status); return await r.json(); } finally { clearTimeout(t); } };
@@ -94,11 +94,11 @@ async function along(src, far) {
 }
 // הגישה מהקו אל השביל: קצרה בקו ישר, ארוכה לפי השטח
 async function reach(a, b) { const D = hav(a, b); if (D < 5) return null; if (D > 70 && D < 30000) try { const r = await terrainRoutes({ start: a, goal: b }); if (r.routes[0]) return { snap: true, est: D, pts: r.routes[0].line }; } catch {} return { snap: true, est: D > 70 ? D : 0, pts: [a.slice(0, 2), b.slice(0, 2)] }; }
-export async function matchTrail(pts, marked = [], far = false) {
+export async function matchTrail(pts, marked = [], far = false, keep = false) {
   const D = densify(pts, 40), ix = new Map(D.map((p, i) => [p, i])), s = simplify(D, 3), idx = s.map(p => ix.get(p)); let c = null, net = true;
   try { c = await hedge(async () => { const c = await trace(s, 80, 30); if (onPct(c) < .5) { const w = await trace(s, 100, 50).catch(() => null); if (w && onPct(w) > onPct(c)) return w; } return c; }, async () => { const r = await phone({ mode: "match", pts: s.map(p => [p[0], p[1]]), R: 80 }); if (!r.cand.some(Boolean)) throw 0; return r.cand; }); } catch { c = null; }
   if (!c) { net = await trailRoutes([pts[0], pts[pts.length - 1]], 0).then(() => true, () => false); c = s.map(() => null); } const loc = marked.length ? localMatch(s, marked, net ? 70 : 150) : []; c = c.map((q, i) => q || loc[i] || null);
-  const r = { ...stitch(D, idx, c), net, est: 0 }; if (!r.parts.length) r.parts = [{ snap: false, pts: D }]; if (!net) return r;
+  const r = { ...stitch(D, idx, c), net, est: 0 }; if (!r.parts.length) r.parts = [{ snap: false, pts: D }]; if (keep && !far) return faithful(D, r); if (!net) return r;
   // מה שנשאר בחוץ: מחפשים לו דרך בשבילים בין שני הקטעים שכן הוצמדו
   const P = r.parts, ends = P.map((p, i) => { if (p.snap) return null; const a = P[i - 1], b = P[i + 1], l = [...(a ? [a.pts[a.pts.length - 1]] : []), ...p.pts, ...(b ? [b.pts[0]] : [])]; return l.length > 1 && lineLen(l) > 60 ? { l, a, b } : null; }), only = P.every(p => !p.snap);
   const fix = await pool(ends.map(e => async () => { if (!e) return null; const q = await along(e.l, far || only).catch(() => null); if (!q) return null; const A = await reach(e.l[0], q.line[0]), B = await reach(q.line[q.line.length - 1], e.l[e.l.length - 1]); if ((A?.est || 0) + (B?.est || 0) > Math.max(q.len * 1.5, 1500) && !only && !far) return null; return { ...q, list: [A, { snap: true, pts: q.line }, B].filter(Boolean) }; }));

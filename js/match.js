@@ -17,6 +17,26 @@ export function stitch(D, idx, cand, minRun = 70) {
   if (good.length) keep(last, D.length - 1, false, true);
   return { parts, pct: Math.min(1, on / total), on, total, avg: off.length ? off.reduce((a, b) => a + b, 0) / off.length : 0, max: off.length ? off.reduce((a, b) => Math.max(a, b), 0) : 0 };
 }
+// הקלטה היא מה שקרה בפועל. שביל מחליף אותה רק במקום שבו הלכו עליו ממש: עד tol מטרים מהקו, לשני הכיוונים. כל השאר נשאר כמו שהוקלט
+export function faithful(D, r, tol = 25, minRun = 70) {
+  const ix = new Map(D.map((p, i) => [p, i])), N = D.length, cum = cumLen(D), take = new Array(N).fill(null), spans = [];
+  for (const part of r.parts) {
+    if (!part.snap || part.pts.length < 2) continue; const i0 = ix.get(part.from), i1 = ix.get(part.to); if (i0 == null || i1 == null || i1 <= i0) continue;
+    const L = { l: part.pts, c: cumLen(part.pts) }; let pos = 0;
+    for (let i = i0; i <= i1; i++) { const step = i > i0 ? cum[i] - cum[i - 1] : 0, q = nearestOn(D[i], L.l, L.c, Math.max(0, pos - 30), pos + step * 1.5 + 40); if (q.dist <= tol && (i === i0 || q.d - pos <= step * 1.5 + 30)) { take[i] = { L, pos: Math.max(pos, q.d), off: q.dist }; pos = Math.max(pos, q.d); } else pos = Math.min(L.c.at(-1), pos + step); }
+  }
+  // גם השביל עצמו לא מתרחק מההקלטה: עיקוף שהשביל עושה ואתם לא עשיתם לא נכנס
+  const stays = (line, a, b) => { const src = D.slice(a, b + 1), c = cumLen(src), lc = cumLen(line), len = lc.at(-1); for (let d = 0; d <= len; d += 20) if (nearestOn(pointAt(line, lc, d), src, c).dist > tol) return false; return true; };
+  for (let a = 0; a < N; a++) {
+    if (!take[a]) continue; let b = a; while (b + 1 < N && take[b + 1]?.L === take[a].L) b++;
+    if (cum[b] - cum[a] >= Math.min(minRun, cum[N - 1] * .5)) { const line = along(take[a].L, take[a].pos, take[b].pos); if (line.length > 1 && stays(line, a, b)) spans.push({ a, b, line }); } a = b;
+  }
+  const parts = []; let at = 0, on = 0, sum = 0, max = 0;
+  const own = (a, b) => { const p = D.slice(a, b + 1); if (p.length > 1) parts.push({ snap: false, pts: p }); };
+  for (const s of spans) { own(at, s.a); parts.push({ snap: true, pts: s.line, from: D[s.a], to: D[s.b] }); const len = cum[s.b] - cum[s.a]; on += len; let k = 0; for (let i = s.a; i <= s.b; i++) { k += take[i].off; max = Math.max(max, take[i].off); } sum += k / (s.b - s.a + 1) * len; at = s.b; }
+  own(at, N - 1); if (!parts.length) parts.push({ snap: false, pts: D });
+  return { ...r, parts, on, pct: Math.min(1, on / (r.total || 1)), avg: on ? sum / on : 0, max };
+}
 export const nearLines = (pts, lines, m) => { const b = bbox(pts, m); return lines.filter(l => { if (l.length < 2) return false; const q = bbox(l); return !(q[0] > b[2] || q[2] < b[0] || q[1] > b[3] || q[3] < b[1]); }).map(l => ({ l, c: cumLen(l) })); };
 // התאמה במכשיר עצמו, לפי השבילים המסומנים: הרצף הזול ביותר, כדי שלא נקפוץ בין שבילים שכנים
 export function localMatch(s, lines, R = 70) {
