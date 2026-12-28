@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test"; import assert from "node:assert/strict";
 import { hav, lineLen, climb, cumLen, sunTimes, passes, walkHours } from "../js/geo.js";
 import * as M from "../js/model.js"; import * as S from "../js/smart.js";
@@ -130,4 +131,8 @@ test("חלקים נפרדים: חור גדול מפריד, חיתוך רציף �
   const c = l => M.mkClip("rec", xy(l)), P = S.pieces([c([[0, 0], [1000, 0]]), c([[1010, 0], [2000, 0]]), c([[9000, 0], [10000, 0]]), c([[12000, 0], [12040, 0]])]);
   assert.equal(P.length, 2); assert.equal(P[0].length, 2);
   const x = S.cutOut(tr(line(201)), 500, 1500); assert.equal(x.k, 1); assert.equal(S.pieces(x.t.clips).length, 2);
+});
+test("מספר הגרסה שמוצג באתר זהה לזה של קובץ השירות", () => {
+  const f = p => readFileSync(new URL(p, import.meta.url), "utf8");
+  assert.equal(f("../js/modes.js").match(/const VER = (\d+)/)[1], f("../sw.js").match(/tefer-v(\d+)/)[1]);
 });
