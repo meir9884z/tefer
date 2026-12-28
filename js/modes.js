@@ -688,7 +688,7 @@ const cvUI = () => `<h4 style="margin-top:12px">התאמה לעיוורון צב
   <div style="margin-top:6px">${sw("names", cvNames(), "שם הצבע כתוב על השביל", "כדי לדעת איזה סימון לחפש בשטח")}</div>`;
 const prefs = () => `${cvUI()}<h4 style="margin-top:14px">קצב ההליכה שלי</h4><div class="st"><b id="s-kv">${kmhT()}</b></div><input type="range" id="s-k" min="2" max="7" step="0.1" value="${S.kmh.toFixed(1)}" aria-label="קצב הליכה אישי בקמ״ש"><p class="note" style="margin-top:0"><span id="s-kt">${kmhS()}</span><br>זה הקצב בדרך ישרה. עליות וירידות מוסיפות זמן, וגם הזמן שנשאר עד הסוף מחושב כך.</p>
   <h4 style="margin-top:14px">גודל הכפתורים והכיתוב</h4><div class="seg">${SIZES.map(([k, l]) => `<button data-act="size" data-v="${k}" aria-pressed="${size() === k}">${l}</button>`).join("")}</div>`;
-const VER = 52;   // זהה למספר ב-sw.js, ויש על זה בדיקה
+const VER = 53;   // זהה למספר ב-sw.js, ויש על זה בדיקה
 let R = null; const when = t => new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 modes.menu = {
   async enter(o) { R = { tab: o?.tab || "p" }; await save(true); R.p = await DB.listProjects().catch(() => []); R.v = await DB.listVersions(P().id).catch(() => []); if (S.mode === "menu") render(); },
@@ -782,31 +782,31 @@ function erBind(signal) {
   const near = (p, px) => { const t = T(); if (!t || t.hidden) return null; const f = M.flat(t), tol = mpp(p[1]) * px; return { f, tol, c: G.passes(p, f.pts, f.cum, tol) }; };
   const snap = (f, d, tol) => { const r = Math.min(tol, 60), q = [0, f.len, ...f.gaps.map(g => g.d)].find(x => Math.abs(x - d) < r); return q ?? d; };   // בקצה או בחור לא נשאר פירור
   const span = () => { const c = s.c.reduce((a, b) => b.err < a.err ? b : a); return [Math.min(c.a, c.d), Math.max(c.a, c.d), c.d]; };
-  const paint = () => { const [a, b, d] = span(), q = G.pointAt(s.f.pts, s.f.cum, d); setSrc("alts", fc(b - a > 1 ? sub(s.f, a, b).map(l => ls(l, { c: "#dc2626", on: true, dash: false })) : [])); setSrc("spots", fc([ptf(q, { c: "#dc2626" })])); const e = $("er-n"); if (e) e.textContent = b - a > 1 ? (b - a < 1000 ? Math.round(b - a) + " מ׳" : ((b - a) / 1000).toFixed(2) + " ק״מ") : ""; };
+  const paint = () => { const [a, b, d] = span(), q = G.pointAt(s.f.pts, s.f.cum, d); setSrc("alts", fc(b - a > 1 ? sub(s.f, a, b).map(l => ls(l, { c: "#dc2626", on: true, dash: false })) : [])); if (!s.m) { const el = document.createElement("div"); el.className = "erm"; el.innerHTML = ic("erase"); s.m = mark(q, el, { anchor: "bottom", offset: [0, -14] }); } s.m.setLngLat([q[0], q[1]]); setSrc("spots", fc([ptf(q, { c: "#dc2626" })])); const e = $("er-n"); if (e) e.textContent = b - a > 1 ? (b - a < 1000 ? Math.round(b - a) + " מ׳" : ((b - a) / 1000).toFixed(2) + " ק״מ") : ""; };
   const track = (e, moved) => { const p = at(e), tol = s.tol, w = moved * mpp(p[1]) * 2 + tol;
     for (const c of s.c) { const q = G.nearestOn(p, s.f.pts, s.f.cum, c.d - w, c.d + w); if (q.dist < tol * 3) { c.d = q.d; c.err = c.err * .9 + q.dist; } else c.err = c.err * .9 + tol * 3; } paint(); };
-  const drop = () => { cancelAnimationFrame(raf); raf = 0; s = null; S.map.dragPan.enable(); setSrc("alts", fc([])); setSrc("spots", fc([])); const e = $("er-n"); if (e) e.textContent = ""; };
+  const drop = () => { cancelAnimationFrame(raf); raf = 0; s?.m?.remove(); s = null; S.map.dragPan.enable(); setSrc("alts", fc([])); setSrc("spots", fc([])); const e = $("er-n"); if (e) e.textContent = ""; };
   const edge = () => { raf = requestAnimationFrame(edge); if (!s?.far) return; const m = 56, bottom = $("panel").getBoundingClientRect().top, go = k => s.last[k] - s.start[k], x = s.last.x < m && go("x") < -24 ? -1 : s.last.x > innerWidth - m && go("x") > 24 ? 1 : 0, y = s.last.y < 110 && go("y") < -24 ? -1 : s.last.y > bottom - m && go("y") > 24 ? 1 : 0; if (x || y) { S.map.panBy([x * 6, y * 6], { duration: 0 }); track(s.last, 6); } };   // ליד קצה המסך המפה ממשיכה לבד
   const o = { signal };
   el.addEventListener("pointerdown", e => {
     ids.add(e.pointerId); if (ids.size > 1) return drop(); if (e.button || e.target.closest(".maplibregl-marker")) return;
     const p = at({ x: e.clientX, y: e.clientY }), px = e.pointerType === "mouse" ? 14 : 24; let h = near(p, px);
-    if (!h?.c.length) { const o = P().tracks.find(t => !t.hidden && t.id !== P().active && G.passes(p, M.flat(t).pts, M.flat(t).cum, mpp(p[1]) * px).length); if (!o) return; activate(o.id); h = near(p, px); }   // אפשר למחוק מכל מסלול שרואים
+    if (!h?.c.length) { const o = P().tracks.find(t => !t.hidden && t.id !== P().active && G.passes(p, M.flat(t).pts, M.flat(t).cum, mpp(p[1]) * px).length); if (!o) { document.body.dataset.pen = "hand"; return; } activate(o.id); h = near(p, px); }   // אפשר למחוק מכל מסלול שרואים
     S.map.dragPan.disable(); hideToast(); const last = { x: e.clientX, y: e.clientY }; s = { id: e.pointerId, f: h.f, tol: h.tol, c: h.c.map(x => ({ a: snap(h.f, x.d, h.tol), d: x.d, err: x.dist })), last, start: last, far: false }; raf = requestAnimationFrame(edge); paint();
   }, o);
   addEventListener("pointermove", e => {
-    if (!s) { if (e.pointerType === "mouse" && e.target.closest?.("#map")) document.body.dataset.pen = near(at({ x: e.clientX, y: e.clientY }), 14)?.c.length ? "pen" : "hand"; return; }
+    if (!s) return;
     if (e.pointerId !== s.id) return; const moved = Math.hypot(e.clientX - s.last.x, e.clientY - s.last.y); if (moved < 3) return; s.last = { x: e.clientX, y: e.clientY }; s.far ||= Math.hypot(e.clientX - s.start.x, e.clientY - s.start.y) > 10; track(s.last, moved);
   }, o);
   addEventListener("pointerup", e => {
-    ids.delete(e.pointerId); if (!s || e.pointerId !== s.id) return; const f = s.f, tol = s.tol, far = s.far; let [a, b, d] = span(); const x = snap(f, d, tol); if (x !== d) { if (d === a) a = x; else b = x; } drop();
-    if (!far || b - a < 12) return toast("כדי למחוק, גוררים לאורך הקו", { ms: 2500 }); ER.un = 0; try { navigator.vibrate?.(15); } catch {} cutAway(a, b);
+    ids.delete(e.pointerId); document.body.dataset.pen = "erase"; if (!s || e.pointerId !== s.id) return; const f = s.f, tol = s.tol, far = s.far; let [a, b, d] = span(); const x = snap(f, d, tol); if (x !== d) { if (d === a) a = x; else b = x; } drop();
+    if (!far || b - a < 12) return toast("כדי למחוק, גוררים לאורך הקו", { ms: 2500 }); ER.un = 0; try { navigator.vibrate?.(15); } catch {} cutAway(a, b, false, true);
   }, o);
   addEventListener("pointercancel", e => { ids.delete(e.pointerId); if (s?.id === e.pointerId) drop(); }, o);
   signal.addEventListener("abort", drop);
 }
 modes.erase = { need: 1,
-  enter() { ER = { top: S.h.past.at(-1), un: 0, ac: new AbortController() }; S.sel = S.pick = null; S.map.dragRotate.disable(); document.body.dataset.pen = "hand"; erBind(ER.ac.signal); },
+  enter() { ER = { top: S.h.past.at(-1), un: 0, ac: new AbortController() }; S.sel = S.pick = null; S.map.dragRotate.disable(); document.body.dataset.pen = "erase"; erBind(ER.ac.signal); },
   leave() { ER.ac.abort(); ER = null; S.map.dragRotate.enable(); document.body.dataset.pen = ""; },
   html() { return { head: head("מחק", `<span id="er-n" dir="auto"></span>`, { ok: "סיום", extra: backFwd(erUn(), erRe()) }), body: `<div class="tip"><span>גוררים לאורך המסלול. מה שנצבע אדום נמחק.</span></div><p class="note">להזזת המפה: גוררים מחוץ לקו${mouse.matches ? "" : ", או בשתי אצבעות"}.</p>` }; },
   undo() { if (erUn()) { S.h.undo(); ER.un++; erDone(); } }, redo() { if (erRe()) { S.h.redo(); ER.un--; erDone(); } },

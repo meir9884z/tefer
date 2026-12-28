@@ -1,6 +1,6 @@
 // ליבת הממשק: מצב, ציור על המפה, ציר העריכה וכלי הבסיס
-import { dedupe, messy, spurAt, cutOut, pieces, CRUMB } from "./smart.js"; import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
-import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData, POI, cv, cvc, trailCol, applyLayers } from "./mapbase.js";
+import { dedupe, messy, spurAt, cutOut, pieces, CRUMB, detour, closeEnds } from "./smart.js"; import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
+import { elevations, trailRoutes, withElevation } from "./route.js"; import * as DB from "./store.js"; import { loadData, POI, cv, cvc, trailCol, applyLayers } from "./mapbase.js";
 import { lesson, learn, tick, hop, hopValue } from "./teach.js"; import { sheet } from "./sheet.js";
 export const $ = id => document.getElementById(id);
 export const S = { h: null, sel: null, head: 0, pick: null, cands: null, mode: "edit", board: null, kmh: +(localStorage.getItem("tf_kmh") || 3.95), eff: +(localStorage.getItem("tf_pace") || 1), get pace() { return this.kmh / 3.95 * this.eff; }, map: null, ready: false, showOrig: false, hideEdit: false };
@@ -188,10 +188,12 @@ function drawFrom() {
   el.onclick = e => { e.stopPropagation(); const b = e.target.closest("button"); if (b) b.dataset.k === "spur" ? cutAway(S.spur.a, S.spur.b, true) : startAt(S.pick); }; const p = G.pointAt(f.pts, f.cum, S.pick); fromM = new maplibregl.Marker({ element: el }).setLngLat([p[0], p[1]]).addTo(S.map); fromPos(fromM, p);
 }
 // מחיקת קטע. מהאמצע: שני הצדדים נתפרים למסלול אחד
-export function cutAway(a, b, spur) {
+export function cutAway(a, b, spur, erased) {
+  if (erased) ({ a, b } = closeEnds(M.flat(T()), a, b));
   const t = T(), f = M.flat(t); hideToast(); const locks = M.locksIn(t, P().waypoints, a, b), go = () => {
     const x = cutOut(t, a, b), nf = x.t.clips.length ? M.flat(x.t) : null, len = f.len - (nf?.len || 0), mid = a > 1 && b < f.len - 1, open = x.gap > 0; S.spur = null;
     const label = spur ? "מחיקת סטייה" : "מחיקת קטע", ghost = sub(f, x.a, x.b);
+    if (open && mid && detour(x.gap, x.b - x.a)) return bridge(t, x, label, ghost);
     if (open) {                                  // חור אמיתי: מה שלפניו ומה שאחריו הם שני מסלולים
       const parts = [x.t.clips.slice(0, x.k), x.t.clips.slice(x.k)].filter(c => M.flat({ clips: c }).len >= CRUMB);
       if (parts.length === 2) return commit(asTracks(t, parts), label, { ghost, head: 0, msg: `נמחקו ${km(b - a)}. נוצרו שני מסלולים` });
@@ -199,6 +201,16 @@ export function cutAway(a, b, spur) {
     }
     commit(withTrack(x.t), label, { ghost, head: x.a, msg: spur ? `הסטייה נמחקה, ${km(len)}. המסלול רציף` : `נמחקו ${km(b - a)}${mid && !open ? ". המסלול רציף" : ""}` });
   }; locks.length ? setMode("confirm", { locks, go }) : go();
+}
+// סוגרים את הסטייה מיד בקו ישר, ואם יש שביל שמחבר בלי עיקוף, מחליפים אליו
+async function bridge(t, x, label, ghost) {
+  const L = x.t.clips[x.k - 1], R = x.t.clips[x.k], e = L.pts.at(-1), s = R.pts[0], line = M.mkClip("line", [e, s]), put = c => withTrack(M.setClips(t, [...x.t.clips.slice(0, x.k), c, ...x.t.clips.slice(x.k)]));
+  commit(put(line), label, { ghost, head: x.a, msg: `נמחקו ${km(x.b - x.a)}. נסגר בקו ישר` }); const mine = S.h.now;
+  try {
+    const r = (await trailRoutes([e, s], 0))[0]; if (!r || r.len > x.gap * 1.7 + 60 || S.h.now !== mine) return;
+    const pts = await withElevation(r.line, e, s).catch(() => r.line.map(p => [p[0], p[1], null, null])); if (S.h.now !== mine) return;
+    quiet(put(M.mkClip("trail", pts))); render(true); toast(`נמחקו ${km(x.b - x.a)}. נסגר לאורך השביל`, { act: "ביטול", fn: undo, ms: 6000 });
+  } catch {}   // אין שביל או אין רשת: הקו הישר נשאר
 }
 // כל חלק נהפך למסלול בפני עצמו. הראשון שומר על השם, הצבע והמזהה
 export function asTracks(t, parts) {

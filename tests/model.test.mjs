@@ -136,3 +136,9 @@ test("מספר הגרסה שמוצג באתר זהה לזה של קובץ השי
   const f = p => readFileSync(new URL(p, import.meta.url), "utf8");
   assert.equal(f("../js/modes.js").match(/const VER = (\d+)/)[1], f("../sw.js").match(/tefer-v(\d+)/)[1]);
 });
+test("מחק על סטייה: המחיקה נמתחת עד המפגש, ובהלוך־חזור ארוך לא", () => {
+  const f = M.flat(tr(xy([[0, 0], [1000, 0], [1000, 300], [1020, 300], [1010, 0], [2000, 0]].flatMap((p, i, A) => i ? Array.from({ length: 30 }, (_, k) => [A[i - 1][0] + (p[0] - A[i - 1][0]) * (k + 1) / 30, A[i - 1][1] + (p[1] - A[i - 1][1]) * (k + 1) / 30]) : [p]).map(p => p))));
+  const r = S.closeEnds(f, 1150, 1450); assert.ok(Math.abs(r.a - 1005) < 40 && Math.abs(r.b - 1610) < 40, JSON.stringify(r));
+  const g = M.flat(tr(xy([...Array.from({ length: 101 }, (_, i) => [i * 30, 0]), ...Array.from({ length: 101 }, (_, i) => [3000 - i * 30, 5])]))); const q = S.closeEnds(g, 2900, 3100); assert.deepEqual([q.a, q.b], [2900, 3100]);
+  const half = S.closeEnds(f, 1100, 1450); assert.ok(Math.abs(half.a - 1005) < 40 && Math.abs(half.b - 1610) < 40, JSON.stringify(half));
+});

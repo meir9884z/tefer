@@ -223,6 +223,20 @@ export function cutOut(t, a, b) {
   if (p.kind === q.kind && !p.orig === !q.orig) return { t: setClips(t, [...L, { ...p, id: uid(), pts: [...p.pts, ...(gap < .5 ? q.pts.slice(1) : q.pts)], ...(p.orig ? { orig: [...p.orig, ...q.orig] } : {}) }, ...R]), a, b, gap: 0 };
   return { t: setClips(t, [...L, gap < .5 ? p : { ...p, id: uid(), pts: [...p.pts, s] }, q, ...R]), a, b, gap: 0 };
 }
+// אחרי מחק נשארים זנבות משני צדי הסטייה. מרחיבים את המחיקה עד שתי הנקודות הכי קרובות, ומביניהן הרחוקות ביותר לאורך המסלול
+export function closeEnds(f, a, b) {
+  if (a < 1 || b > f.len - 1) return { a, b };
+  const at = d => pointAt(f.pts, f.cum, d), more = Math.max(150, (b - a) * 1.5), W = Math.min(1500, more), A = [], B = []; for (let x = a; x > 1 && a - x <= W; x -= 10) A.push([x, at(x)]); for (let y = b; y < f.len - 1 && y - b <= W; y += 10) B.push([y, at(y)]);
+  if (!A.length || !B.length) return { a, b }; const now = hav(A[0][1], B[0][1]), all = []; let min = now;
+  for (const [x, p] of A) for (const [y, q] of B) { const g = hav(p, q); all.push({ x, y, g }); if (g < min) min = g; }
+  const tol = Math.max(min, 8) + 10, best = all.reduce((m, c) => c.g <= tol && c.y - c.x > m.y - m.x ? c : m, { x: a, y: b });
+  if (a - best.x + (best.y - b) > more) return { a, b };   // נשאר צמוד הרבה מעבר למה שסומן: זו לא סטייה
+  if (now <= 25 && (a - best.x > W - 15 || best.y - b > W - 15)) return { a, b };   // הלוך־חזור ארוך ולא סטייה: מוחקים רק את מה שסומן
+  if (now > 25 && min > 40) return { a, b };   // נמתחים רק עד מקום שבו הדרך באמת נפגשת עם עצמה
+  return { a: best.x, b: best.y };
+}
+// חור קטן ביחס למה שנמחק הוא סטייה שצריך לסגור. חור גדול מפריד בין שני מסלולים
+export const detour = (gap, cut) => gap <= 300 && gap <= cut * .4;
 // חלקים שאין ביניהם המשכיות. פירור קצר מ־100 מ׳ לא נהפך למסלול
 export const CRUMB = 100;
 export function pieces(clips) {
