@@ -1,5 +1,5 @@
 // הקלטת ההליכה. נשמרת במכשיר כל כמה שניות, וממשיכה גם אחרי רענון או סגירה בטעות
-import { S, P, $, modes, setMode, closeMode, head, toast, commit, addTrack, fit, fc, ls, setSrc, n, km, M, ic, DB, render } from "./core.js"; import { Recorder } from "./recorder.js"; import { hold, free, pocket, dim } from "./wake.js"; import { askDrive, askLive, findDrive, cutDrive } from "./driveui.js";
+import { S, P, $, modes, setMode, closeMode, head, toast, commit, addTrack, fit, fc, ls, setSrc, n, km, M, ic, DB, render } from "./core.js"; import { Recorder } from "./recorder.js"; import { hold, free, pocket, dim } from "./wake.js"; import { askDrive, askLive, findDrive, cutDrive, after } from "./driveui.js";
 let R = null, w = null, tick = 0, sv = 0, sure = 0, hid = 0; const KEY = "tf_rec";
 const keep = () => { try { if (R) localStorage.setItem(KEY, JSON.stringify({ segs: R.segs, dist: R.dist, ms: R.ms, t0: R.t0, paused: R.paused, nav: R.nav, noDrive: R.noDrive, at: Date.now() })); sv = Date.now(); } catch { if (!keep.told) { keep.told = 1; toast("אין מקום לשמור את ההקלטה במכשיר. סיימו ושמרו אותה עכשיו", { err: true }); } } };
 const hms = ms => { const m = Math.floor(ms / 6e4); return n(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`); };
@@ -24,7 +24,7 @@ export function finishRec({ active = true } = {}) {
 let chk = 0; function driving() {
   if (!R || R.paused || R.noDrive || document.hidden || !["edit", "rec"].includes(S.mode) || Date.now() - chk < 15000) return; chk = Date.now();
   const t = { name: "", clips: R.tracks.map(s => M.mkClip("rec", s.slice())) }; if (!t.clips.length) return; const d = findDrive(t); if (!d?.cuts.at(-1).end) return;
-  askLive({ t, d, go() { if (R) { R.noDrive = true; keep(); } }, stop() { const r = finishRec(); if (S.mode !== "edit") closeMode(); if (!r) return; const x = findDrive(r.t); fit([M.flat(x ? cutDrive(r.t, x) : r.t).pts]); } });
+  askLive({ t, d, go() { if (R) { R.noDrive = true; keep(); } }, stop() { const r = finishRec(); if (S.mode !== "edit") closeMode(); if (!r) return; const x = findDrive(r.t); x ? after(cutDrive(r.t, x)) : fit([M.flat(r.t).pts]); } });
 }
 export function ui() {
   const b = $("rec-btn"); if (!b) return; const vis = R ? S.mode !== "rec" : S.mode === "edit"; b.hidden = !vis; b.classList.toggle("on", !!R); b.classList.toggle("ps", !!R?.paused);

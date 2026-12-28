@@ -688,7 +688,7 @@ const cvUI = () => `<h4 style="margin-top:12px">התאמה לעיוורון צב
   <div style="margin-top:6px">${sw("names", cvNames(), "שם הצבע כתוב על השביל", "כדי לדעת איזה סימון לחפש בשטח")}</div>`;
 const prefs = () => `${cvUI()}<h4 style="margin-top:14px">קצב ההליכה שלי</h4><div class="st"><b id="s-kv">${kmhT()}</b></div><input type="range" id="s-k" min="2" max="7" step="0.1" value="${S.kmh.toFixed(1)}" aria-label="קצב הליכה אישי בקמ״ש"><p class="note" style="margin-top:0"><span id="s-kt">${kmhS()}</span><br>זה הקצב בדרך ישרה. עליות וירידות מוסיפות זמן, וגם הזמן שנשאר עד הסוף מחושב כך.</p>
   <h4 style="margin-top:14px">גודל הכפתורים והכיתוב</h4><div class="seg">${SIZES.map(([k, l]) => `<button data-act="size" data-v="${k}" aria-pressed="${size() === k}">${l}</button>`).join("")}</div>`;
-const VER = 51;   // זהה למספר ב-sw.js, ויש על זה בדיקה
+const VER = 52;   // זהה למספר ב-sw.js, ויש על זה בדיקה
 let R = null; const when = t => new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 modes.menu = {
   async enter(o) { R = { tab: o?.tab || "p" }; await save(true); R.p = await DB.listProjects().catch(() => []); R.v = await DB.listVersions(P().id).catch(() => []); if (S.mode === "menu") render(); },
@@ -763,9 +763,12 @@ export function splitTrack(d) {
 modes.parts = { need: 1,
   enter(o) { SP = o; S.hideEdit = true; fit(o.ids.map(byId).filter(Boolean).map(t => M.flat(t).pts)); }, leave() { S.hideEdit = false; SP = null; },
   draw() { overlay.forEach(m => m.remove()); overlay.length = 0; SP.ids.map(byId).forEach((t, i) => { if (!t) return; const f = M.flat(t), el = document.createElement("div"); el.className = "jm"; el.style.setProperty("--c", t.color); el.textContent = i + 1; mark(G.pointAt(f.pts, f.cum, f.len / 2), el); }); setSrc("alts", fc(SP.ids.map(byId).filter(Boolean).flatMap(t => M.flat(t).pts.length ? [ls(M.flat(t).pts, { c: t.color, on: true, dash: false })] : []))); },
-  html() { const L = SP.ids.map(byId); if (L.some(t => !t)) return { head: head("פיצול"), body: "" }; return { head: head("נוצרו שני מסלולים", "", { ok: "להשאיר את שניהם" }), body: `<div class="btns parts">${L.map((t, i) => `<button class="btn red" data-act="drop" data-v="${i}" style="--c:${t.color}">${ic("del")}<span>מחיקת <i>${i + 1}</i> · ${km(M.flat(t).len)}</span></button>`).join("")}</div>` }; },
+  html() { const L = SP.ids.map(byId); if (L.some(t => !t)) return { head: head("פיצול"), body: "" }; const two = L.length === 2; return { head: head(two ? "נוצרו שני מסלולים" : `נוצרו ${n(L.length)} מסלולים`, "", { ok: two ? "להשאיר את שניהם" : "להשאיר הכול" }), body: `<div class="btns parts">${L.map((t, i) => `<button class="btn red" data-act="drop" data-v="${i}" style="--c:${t.color}">${ic("del")}<span>מחיקת <i>${i + 1}</i> · ${km(M.flat(t).len)}</span></button>`).join("")}<button class="btn wide" data-act="merge">${ic("magnet")}לאחד למסלול אחד</button></div>` }; },
   undo() { S.h.undo(); save(); closeMode(); }, redo() {},
-  acts: { ok() { closeMode(); }, drop(e) { const k = +e.dataset.v, gone = SP.ids[k], keep = SP.ids[1 - k]; closeMode(); commit({ ...dropTrack(gone), active: keep }, "מחיקת מסלול", { head: 0, msg: "נמחק. נשאר החלק השני" }); fit([M.flat(T()).pts]); } },
+  acts: { ok() { closeMode(); },
+    drop(e) { const k = +e.dataset.v, gone = SP.ids[k], ids = SP.ids.filter(x => x !== gone); closeMode(); commit({ ...dropTrack(gone), active: ids[0] }, "מחיקת מסלול", { head: 0, msg: "המסלול נמחק" }); if (ids.length > 1) setMode("parts", { ids }); else fit([M.flat(T()).pts]); },
+    merge() { const L = SP.ids.map(byId); let p = withTrack(M.setClips(L[0], L.flatMap(t => t.clips))); for (const t of L.slice(1)) p = dropTrack(t.id, p); closeMode(); commit({ ...p, active: L[0].id }, "איחוד למסלול אחד", { head: 0, msg: "אוחדו למסלול אחד" }); fit([M.flat(T()).pts]); },
+  },
 };
 
 // ================= מחק: מחליקים לאורך המסלול =================

@@ -201,10 +201,10 @@ export function cutAway(a, b, spur) {
   }; locks.length ? setMode("confirm", { locks, go }) : go();
 }
 // כל חלק נהפך למסלול בפני עצמו. הראשון שומר על השם, הצבע והמזהה
-function asTracks(t, parts) {
+export function asTracks(t, parts) {
   let p = withTrack(M.setClips(t, parts[0])); parts.slice(1).forEach((c, i) => { p = addTrack(`${t.name} ${"בגדהוזחט"[i] || i + 2}׳`, c, p, { srcs: t.srcs }).p; }); return { ...p, active: t.id };
 }
-export function separate() { const t = T(), parts = pieces(t.clips); if (parts.length < 2) return; hideToast(); commit(asTracks(t, parts), "הפרדה למסלולים", { head: 0, msg: `נוצרו ${n(parts.length)} מסלולים` }); fit(P().tracks.filter(x => !x.hidden).map(x => M.flat(x).pts)); }
+export function separate() { const t = T(), parts = pieces(t.clips); if (parts.length < 2) return; hideToast(); const p = asTracks(t, parts); commit(p, "הפרדה למסלולים", { head: 0 }); setMode("parts", { ids: [t.id, ...p.tracks.slice(1 - parts.length).map(x => x.id)] }); }
 export const inner = (t, d) => d != null && d > 5 && d < M.flat(t).len - 5, canStart = (t, d) => d != null && M.isLoop(t) && d > 5 && d < M.flat(t).len - 5;
 export function startAt(d) {
   const t = T(), x = M.rotateStart(t, d), g = M.flat(x).gaps, more = g.length > M.flat(t).gaps.length; hideToast();
