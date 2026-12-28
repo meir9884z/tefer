@@ -3,7 +3,7 @@ import { dedupe, messy, spurAt, cutOut } from "./smart.js"; import * as G from "
 import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData, POI, cv, cvc, trailCol, applyLayers } from "./mapbase.js";
 import { lesson, learn, tick, hop, hopValue } from "./teach.js"; import { sheet } from "./sheet.js";
 export const $ = id => document.getElementById(id);
-export const S = { h: null, sel: null, head: 0, pick: null, cands: null, mode: "edit", board: null, kmh: +(localStorage.getItem("tf_kmh") || 3.95), eff: +(localStorage.getItem("tf_pace") || 1), get pace() { return this.kmh / 3.95 * this.eff; }, made: new Set(), splitAll: localStorage.getItem("tf_split") === "1", map: null, ready: false, showOrig: false, hideEdit: false };
+export const S = { h: null, sel: null, head: 0, pick: null, cands: null, mode: "edit", board: null, kmh: +(localStorage.getItem("tf_kmh") || 3.95), eff: +(localStorage.getItem("tf_pace") || 1), get pace() { return this.kmh / 3.95 * this.eff; }, map: null, ready: false, showOrig: false, hideEdit: false };
 export const P = () => S.h.now, T = () => P().tracks.find(t => t.id === P().active) || null;
 export const modes = { edit: {} };
 export const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -169,7 +169,6 @@ const CH = new WeakMap(); export function changed(t) {
   if (CH.has(t)) return CH.get(t); const o = origLines(t); let r = false;
   if (o.length) { const same = (a, b) => a && b && Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7, one = L => { const q = []; for (const l of L) for (const p of l) if (!same(p, q[q.length - 1])) q.push(p); return q; }, a = one(o), b = one(t.clips.map(c => c.pts)); r = a.length !== b.length || a.some((p, i) => !same(p, b[i])); } CH.set(t, r); return r;
 }
-export const canSplit = t => !!t.srcs?.length || !S.made.has(t.id) || S.splitAll;
 export const origLines = t => { const ids = new Set(t.srcs || []); return Object.entries(P().sources).filter(([id]) => ids.has(id)).flatMap(([, s]) => s.segs); };
 function drawSel() {
   const t = T(), f = t && !t.hidden ? M.flat(t) : null, on = f && partial() && S.mode === "edit";
@@ -240,11 +239,11 @@ function liveStats(headOnly) {
 const dup = t => { const q = dedupe(t); return q.saved > 300 ? q : null; }, tb = (act, icon, label, cls = "", dis = false) => `<button class="t ${cls}" data-act="${act}" ${dis ? "disabled" : ""}>${ic(icon)}<span>${label}</span></button>`;
 let toolKey = "";
 function renderTools() {
-  const t = T(), f = M.flat(t), [a, b] = selR(), k = JSON.stringify([partial(), S.pick != null, t.id, changed(t), canSplit(t), t.clips.some(c => c.kind === "rec"), !!S.board, M.canRestore(t, a, b), M.openBy(t) > 2, !!dup(t), f.gaps.length, t.clips.length > 1, P().tracks.length > 1]); if (k === toolKey && $("pb").querySelector(".tools")) return; toolKey = k;
+  const t = T(), f = M.flat(t), [a, b] = selR(), k = JSON.stringify([partial(), S.pick != null, t.id, changed(t), t.clips.some(c => c.kind === "rec"), !!S.board, M.canRestore(t, a, b), M.openBy(t) > 2, !!dup(t), f.gaps.length, t.clips.length > 1, P().tracks.length > 1]); if (k === toolKey && $("pb").querySelector(".tools")) return; toolKey = k;
   const paste = S.board ? tb("paste", "paste", "הדבקה") : "", rest = M.canRestore(t, a, b) ? tb("restore", "restore", "להקלטה המקורית") : "";
   $("pb").innerHTML = `<div class="tools" role="toolbar">${partial()
     ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("start", "begin", "התחלה מכאן") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("look", "half", "נראות במפה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + paste + tb("unsel", "x", "ביטול בחירה")
-    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + tb("start", "begin", "התחלה מכאן") + (dup(t) ? tb("dups", "copy", "ניקוי כפילויות", messy(t) ? "main" : "") : "") + (canSplit(t) ? tb("split", "split", "פיצול") : "") + tb("join", "join", "חיבור מסלולים") + tb("look", "half", "נראות במפה") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + (M.openBy(t) > 2 ? tb("loop", "loop", "הפיכה למעגלי") : "") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
+    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + tb("start", "begin", "התחלה מכאן") + (dup(t) ? tb("dups", "copy", "ניקוי כפילויות", messy(t) ? "main" : "") : "") + tb("split", "split", "פיצול") + tb("erase", "erase", "מחק") + tb("join", "join", "חיבור מסלולים") + tb("look", "half", "נראות במפה") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + (M.openBy(t) > 2 ? tb("loop", "loop", "הפיכה למעגלי") : "") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
 }
 export function render(animate) {
   if (modes[S.mode].need && !T()) return closeMode(); const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);
