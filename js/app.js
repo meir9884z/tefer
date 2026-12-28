@@ -1,5 +1,5 @@
 // עלייה, ייבוא קבצים, חיפוש, שכבות וחיבור הכפתורים
-import { S, P, T, $, setOp, zonesOn, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, cutAway, editTap, initMap, esc, n, km, stats, M, G, ic, DB, tl } from "./core.js";
+import { S, P, T, $, setOp, zonesOn, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, cutAway, separate, editTap, initMap, esc, n, km, stats, M, G, ic, DB, tl } from "./core.js";
 import { messy } from "./smart.js"; import { openJoin, closeLoop, openExit, openReplace, guard, bindFree, splitTrack, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js"; import { featLines, trailShare, offMarked } from "./match.js"; import { PEEK, showRanger } from "./ranger.js";
 import { createMap, applyLayers, layerState, loadData } from "./mapbase.js"; import { maps, mapsOpen } from "./maps.js"; import { parseFile } from "./formats.js"; import { intro } from "./intro.js"; import { tour, maybeTour } from "./tour.js"; import { resumeNav } from "./nav.js"; import { basics } from "./offline.js"; import { askDrive } from "./driveui.js"; import { ui as recUI, resumeRec } from "./rec.js"; import { completeEle, needsEle } from "./ele.js"; import { elevations } from "./route.js"; import { parseCoords } from "./coords.js"; import { find, loadPlaces, ready } from "./places.js";
 
@@ -36,7 +36,7 @@ const acts = {
   close: closeMode, undo, redo, open: () => pick(), opennav: () => pick("nav"), demo, offmaps: () => setMode("off"), recnew: () => setMode("rec"), drawnew: () => setMode("draw", { fresh: true, end: "new" }), export: () => setMode("export"), draw: () => setMode("draw"), join: openJoin, shorten: () => setMode("shorten"), match: () => setMode("match"), clean: () => setMode("clean"), compare: () => setMode("compare"), details: () => setMode("details"), replace: openReplace,
   look() { S.sheet.set("open", true); document.body.classList.remove("tall"); fadeOpen(true); }, unsel() { S.sel = S.pick = null; render(); },
   split() { const t = T(), f = M.flat(t), d = S.pick ?? S.head; if (d < 5 || d > f.len - 5) return toast("געו במסלול במקום שבו רוצים לפצל, ואז לחצו פיצול"); try { navigator.vibrate?.(15); } catch {} splitTrack(d); },
-  erase() { setMode("erase"); },
+  erase() { setMode("erase"); }, separate,
   del() { const { a, b } = range(); cutAway(a, b); },
   gapfix() { const g = M.flat(T()).gaps.slice().sort((p, q) => Math.abs(p.d - S.head) - Math.abs(q.d - S.head))[0]; if (g) modes.connect.gap(g); },
   keep() { const { t, f, a, b } = range(), w = P().waypoints; guard([...new Set([...M.locksIn(t, w, -1, a), ...M.locksIn(t, w, b, f.len + 1)])], () => commit(withTrack(M.keepRange(t, a, b)), "קיצור", { ghost: [...sub(f, 0, a), ...sub(f, b, f.len)], head: 0, msg: `נשארו ${km(b - a)}` })); },

@@ -126,3 +126,8 @@ test("מחיקה מהאמצע: חור גדול נשאר פתוח, וסוגי ק�
   const x = S.cutOut(tr(line(201)), 500, 1500); near(x.gap, 1000, 15); assert.equal(M.flat(x.t).gaps.length, 1);
   const P = xy([[0, 1000], [0, 0], [400, 0], [0, 0], [0, -1000]]), t = { id: "a", clips: [M.mkClip("rec", P.slice(0, 120)), M.mkClip("trail", P.slice(119))] }, y = S.cutOut(t, 1000, 1800); assert.equal(M.flat(y.t).gaps.length, 0); near(M.flat(y.t).len, 2000, 45);
 });
+test("חלקים נפרדים: חור גדול מפריד, חיתוך רציף לא, ופירור לא נהפך למסלול", () => {
+  const c = l => M.mkClip("rec", xy(l)), P = S.pieces([c([[0, 0], [1000, 0]]), c([[1010, 0], [2000, 0]]), c([[9000, 0], [10000, 0]]), c([[12000, 0], [12040, 0]])]);
+  assert.equal(P.length, 2); assert.equal(P[0].length, 2);
+  const x = S.cutOut(tr(line(201)), 500, 1500); assert.equal(x.k, 1); assert.equal(S.pieces(x.t.clips).length, 2);
+});

@@ -1,5 +1,5 @@
 // ליבת הממשק: מצב, ציור על המפה, ציר העריכה וכלי הבסיס
-import { dedupe, messy, spurAt, cutOut } from "./smart.js"; import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
+import { dedupe, messy, spurAt, cutOut, pieces, CRUMB } from "./smart.js"; import * as G from "./geo.js"; import * as M from "./model.js"; import { Timeline } from "./timeline.js"; import { ic } from "./icons.js";
 import { elevations } from "./route.js"; import * as DB from "./store.js"; import { loadData, POI, cv, cvc, trailCol, applyLayers } from "./mapbase.js";
 import { lesson, learn, tick, hop, hopValue } from "./teach.js"; import { sheet } from "./sheet.js";
 export const $ = id => document.getElementById(id);
@@ -191,10 +191,20 @@ function drawFrom() {
 export function cutAway(a, b, spur) {
   const t = T(), f = M.flat(t); hideToast(); const locks = M.locksIn(t, P().waypoints, a, b), go = () => {
     const x = cutOut(t, a, b), nf = x.t.clips.length ? M.flat(x.t) : null, len = f.len - (nf?.len || 0), mid = a > 1 && b < f.len - 1, open = x.gap > 0; S.spur = null;
-    commit(withTrack(x.t), spur ? "מחיקת סטייה" : "מחיקת קטע", { ghost: sub(f, x.a, x.b), head: x.a, msg: spur ? `הסטייה נמחקה, ${km(len)}. המסלול רציף` : `נמחקו ${km(b - a)}${mid && !open ? ". המסלול רציף" : ""}` });
-    if (open) toast(`נמחקו ${km(b - a)}. נשאר חור של ${mt(x.gap)}`, { act: `${ic("magnet")}לחבר`, fn: () => modes.connect.gap(M.flat(T()).gaps.slice().sort((p, q) => Math.abs(p.d - x.a) - Math.abs(q.d - x.a))[0]), ms: 12000 });
+    const label = spur ? "מחיקת סטייה" : "מחיקת קטע", ghost = sub(f, x.a, x.b);
+    if (open) {                                  // חור אמיתי: מה שלפניו ומה שאחריו הם שני מסלולים
+      const parts = [x.t.clips.slice(0, x.k), x.t.clips.slice(x.k)].filter(c => M.flat({ clips: c }).len >= CRUMB);
+      if (parts.length === 2) return commit(asTracks(t, parts), label, { ghost, head: 0, msg: `נמחקו ${km(b - a)}. נוצרו שני מסלולים` });
+      if (parts.length) return commit(withTrack(M.setClips(t, parts[0])), label, { ghost, head: 0, msg: `נמחקו ${km(b - a)}` });
+    }
+    commit(withTrack(x.t), label, { ghost, head: x.a, msg: spur ? `הסטייה נמחקה, ${km(len)}. המסלול רציף` : `נמחקו ${km(b - a)}${mid && !open ? ". המסלול רציף" : ""}` });
   }; locks.length ? setMode("confirm", { locks, go }) : go();
 }
+// כל חלק נהפך למסלול בפני עצמו. הראשון שומר על השם, הצבע והמזהה
+function asTracks(t, parts) {
+  let p = withTrack(M.setClips(t, parts[0])); parts.slice(1).forEach((c, i) => { p = addTrack(`${t.name} ${"בגדהוזחט"[i] || i + 2}׳`, c, p, { srcs: t.srcs }).p; }); return { ...p, active: t.id };
+}
+export function separate() { const t = T(), parts = pieces(t.clips); if (parts.length < 2) return; hideToast(); commit(asTracks(t, parts), "הפרדה למסלולים", { head: 0, msg: `נוצרו ${n(parts.length)} מסלולים` }); fit(P().tracks.filter(x => !x.hidden).map(x => M.flat(x).pts)); }
 export const inner = (t, d) => d != null && d > 5 && d < M.flat(t).len - 5, canStart = (t, d) => d != null && M.isLoop(t) && d > 5 && d < M.flat(t).len - 5;
 export function startAt(d) {
   const t = T(), x = M.rotateStart(t, d), g = M.flat(x).gaps, more = g.length > M.flat(t).gaps.length; hideToast();
@@ -243,7 +253,7 @@ function renderTools() {
   const paste = S.board ? tb("paste", "paste", "הדבקה") : "", rest = M.canRestore(t, a, b) ? tb("restore", "restore", "להקלטה המקורית") : "";
   $("pb").innerHTML = `<div class="tools" role="toolbar">${partial()
     ? tb("keep", "trim", "להשאיר רק את זה", "main") + tb("del", "del", "מחיקה", "red") + tb("replace", "swap", "החלפה") + tb("start", "begin", "התחלה מכאן") + tb("match", "magnet", "הצמדה") + tb("copy", "copy", "העתקה") + tb("look", "half", "נראות במפה") + tb("newtrack", "out", "למסלול חדש") + tb("reverse", "rev", "היפוך") + rest + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + paste + tb("unsel", "x", "ביטול בחירה")
-    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") : "") + tb("draw", "pen", "עריכה") + tb("start", "begin", "התחלה מכאן") + (dup(t) ? tb("dups", "copy", "ניקוי כפילויות", messy(t) ? "main" : "") : "") + tb("split", "split", "פיצול") + tb("erase", "erase", "מחק") + tb("join", "join", "חיבור מסלולים") + tb("look", "half", "נראות במפה") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + (M.openBy(t) > 2 ? tb("loop", "loop", "הפיכה למעגלי") : "") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
+    : (f.gaps.length ? tb("gapfix", "magnet", f.gaps.length > 1 ? "חיבור פערים" : "חיבור הפער", "main") + (pieces(t.clips).length > 1 ? tb("separate", "split", "להפריד למסלולים", "main") : "") : "") + tb("draw", "pen", "עריכה") + tb("start", "begin", "התחלה מכאן") + (dup(t) ? tb("dups", "copy", "ניקוי כפילויות", messy(t) ? "main" : "") : "") + tb("split", "split", "פיצול") + tb("erase", "erase", "מחק") + tb("join", "join", "חיבור מסלולים") + tb("look", "half", "נראות במפה") + tb("shorten", "ruler", "קיצור אורך") + tb("reverse", "rev", "היפוך כיוון") + (M.openBy(t) > 2 ? tb("loop", "loop", "הפיכה למעגלי") : "") + tb("match", "magnet", "הצמדה לשביל") + (t.clips.some(c => c.kind === "rec") ? tb("clean", "clean", "ניקוי הקלטה") : "") + tb("exit", "exit", "יציאה לשביל") + rest + paste + (changed(t) ? tb("compare", "cmp", "השוואה למקור") : "") + tb("details", "info", "פרטים")}</div><div class="tiles more"></div>`;
 }
 export function render(animate) {
   if (modes[S.mode].need && !T()) return closeMode(); const t = T(), m = modes[S.mode]; renderChips(); $("tl-wrap").hidden = !(S.mode === "edit" && t);

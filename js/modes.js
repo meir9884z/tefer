@@ -786,7 +786,8 @@ function erBind(signal) {
   const o = { signal };
   el.addEventListener("pointerdown", e => {
     ids.add(e.pointerId); if (ids.size > 1) return drop(); if (e.button || e.target.closest(".maplibregl-marker")) return;
-    const p = at({ x: e.clientX, y: e.clientY }), h = near(p, e.pointerType === "mouse" ? 14 : 24); if (!h?.c.length) return;
+    const p = at({ x: e.clientX, y: e.clientY }), px = e.pointerType === "mouse" ? 14 : 24; let h = near(p, px);
+    if (!h?.c.length) { const o = P().tracks.find(t => !t.hidden && t.id !== P().active && G.passes(p, M.flat(t).pts, M.flat(t).cum, mpp(p[1]) * px).length); if (!o) return; activate(o.id); h = near(p, px); }   // אפשר למחוק מכל מסלול שרואים
     S.map.dragPan.disable(); hideToast(); const last = { x: e.clientX, y: e.clientY }; s = { id: e.pointerId, f: h.f, tol: h.tol, c: h.c.map(x => ({ a: snap(h.f, x.d, h.tol), d: x.d, err: x.dist })), last, start: last, far: false }; raf = requestAnimationFrame(edge); paint();
   }, o);
   addEventListener("pointermove", e => {

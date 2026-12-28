@@ -219,7 +219,13 @@ export function cutOut(t, a, b) {
   const f = flat(t); if (a < 1 || b > f.len - 1) return { t: removeRange(t, a, b), a, b, gap: 0 };
   const w = widen(f, a, b, 140); if (w && w.end === "part" && w.went <= 80 && w.a > 1 && w.b < f.len - 1) { a = w.a; b = w.b; }
   const r = range(t.clips, a, b), L = r.clips.slice(0, r.i).filter(c => c.pts.length > 1), R = r.clips.slice(r.j).filter(c => c.pts.length > 1); if (!L.length || !R.length) return { t: setClips(t, [...L, ...R]), a, b, gap: 0 };
-  const p = L.pop(), q = R.shift(), e = p.pts.at(-1), s = q.pts[0], gap = hav(e, s); if (gap > SEAM) return { t: setClips(t, [...L, p, q, ...R]), a, b, gap };
+  const p = L.pop(), q = R.shift(), e = p.pts.at(-1), s = q.pts[0], gap = hav(e, s); if (gap > SEAM) return { t: setClips(t, [...L, p, q, ...R]), a, b, gap, k: L.length + 1 };
   if (p.kind === q.kind && !p.orig === !q.orig) return { t: setClips(t, [...L, { ...p, id: uid(), pts: [...p.pts, ...(gap < .5 ? q.pts.slice(1) : q.pts)], ...(p.orig ? { orig: [...p.orig, ...q.orig] } : {}) }, ...R]), a, b, gap: 0 };
   return { t: setClips(t, [...L, gap < .5 ? p : { ...p, id: uid(), pts: [...p.pts, s] }, q, ...R]), a, b, gap: 0 };
+}
+// חלקים שאין ביניהם המשכיות. פירור קצר מ־100 מ׳ לא נהפך למסלול
+export const CRUMB = 100;
+export function pieces(clips) {
+  const out = []; for (const c of clips) { const last = out.at(-1); if (last && hav(last.at(-1).pts.at(-1), c.pts[0]) <= SEAM) last.push(c); else out.push([c]); }
+  const big = out.filter(p => flat({ clips: p }).len >= CRUMB); return big.length ? big : out;
 }
