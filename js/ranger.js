@@ -16,8 +16,8 @@ export function verdict({ bad, nrm, len }) {
 }
 export function showRanger(box, fi, km) {
   const v = verdict(fi), pc = v.p > 0 ? Math.max(1, Math.round(v.p * 100)) : 0, d = document.createElement("div"); d.className = "rgr"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "מד השובבות");
-  d.innerHTML = `${scene(v.k)}<button class="rb" data-back aria-label="חזרה">${ic("x")}</button><div class="rgt">${v.k === "none" ? "" : `<b>0%</b>`}<div><strong>${v.t}</strong><span>${v.s || `${km(fi.bad)} בתוך שמורה, הרחק מכל שביל מסומן.`}</span></div></div><small>לפי השבילים והשמורות ב־OpenStreetMap. מה מותר בכל שמורה, השילוט במקום קובע.</small>`;
+  d.innerHTML = `${scene(v.k)}<button class="rb" data-back aria-label="חזרה">${ic("x")}</button><div class="rgt">${v.k === "none" ? "" : `<p><b>0%</b><em>מהמסלול</em></p>`}<div><strong>${v.k === "hit" ? "בתוך שמורת טבע, מחוץ לשביל מסומן" : v.t}</strong><span>${v.s || `${km(fi.bad)} מתוך ${km(fi.len)}. ${v.t}!`}</span></div></div><small>לפי השבילים והשמורות ב־OpenStreetMap. מה מותר בכל שמורה, השילוט במקום קובע.</small>`;
   box.append(d); d.onclick = e => { e.stopPropagation(); d.remove(); }; d.querySelector("button").focus({ preventScroll: true });
-  const b = d.querySelector(".rgt > b"), quiet = matchMedia("(prefers-reduced-motion: reduce)").matches; if (!b) return; if (quiet || !pc) return void (b.textContent = pc + "%");
+  const b = d.querySelector(".rgt b"), quiet = matchMedia("(prefers-reduced-motion: reduce)").matches; if (!b) return; if (quiet || !pc) return void (b.textContent = pc + "%");
   setTimeout(() => { try { navigator.vibrate?.([30, 60, 30]); } catch {} const t0 = performance.now(), f = t => { const k = Math.min(1, Math.max(0, (t - t0) / 900)); b.textContent = Math.round(pc * (1 - (1 - k) ** 3)) + "%"; if (k < 1 && d.isConnected) requestAnimationFrame(f); }; requestAnimationFrame(f); }, 1750);
 }
