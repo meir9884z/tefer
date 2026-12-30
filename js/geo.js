@@ -4,6 +4,7 @@ export function hav(a, b) {
   const s1 = Math.sin((b[1] - a[1]) * D / 2), s2 = Math.sin((b[0] - a[0]) * D / 2);
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s1 * s1 + Math.cos(a[1] * D) * Math.cos(b[1] * D) * s2 * s2)));
 }
+export const inIL = p => p[0] > 34.2 && p[0] < 35.92 && p[1] > 29.45 && p[1] < 33.35;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export function cumLen(pts) {
   const c = new Float64Array(pts.length);

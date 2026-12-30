@@ -1,6 +1,6 @@
 // כפתור המפות פותח רשימה מלאה: סוג המפה ומה רואים עליה.
 // "השוואת מפות בלייב" מחליפה אותה בשורה נמוכה של תמונות חיות, ותפר שגוררים בין שתי מפות של אותו מקום
-import { S, $ } from "./core.js"; import { ic } from "./icons.js"; import { layerState as L, applyLayers, dressMap } from "./mapbase.js";
+import { S, $, setMode } from "./core.js"; import { region } from "./countries.js"; import { ic } from "./icons.js"; import { layerState as L, applyLayers, dressMap } from "./mapbase.js";
 const MAPS = [["outdoor", "טיולים"], ["ihm", "Israel Hiking"], ["otm", "טופו"], ["sat", "לוויין"], ["white", "מפה לבנה"]], nameOf = k => MAPS.find(m => m[0] === k)[1];
 const SHOW = [["trails", "שבילים מסומנים"], ["paths", "שבילים לא מסומנים ודרכי עפר"], ["zones", "שמורות ושטחי אש"], ["streams", "נחלים"], ["pois", "נקודות עניין"], ["km", "מספרי ק״מ על המסלול"], ["grid", "רשת ריבועים של ק״מ"], ["contours", "קווי גובה"], ["hillshade", "הצללת תבליט"], ["relief", "מפת חום של גובה"]];
 const HEAVY = ["trk", "gaps", "sel", "orig", "alts", "draft", "ghost", "spots", "ends", "head", "km", "nav-p", "nav-b", "rec", "grid", "trails", "streams", "zones", "pois", "contour-src"], el = $("layers"), slow = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -9,7 +9,7 @@ let on = false, cmp = false, seam = null, last = null, shots = null;
 function list() {
   const b = k => `<button data-base="${k}" aria-pressed="${k === L.base}">${nameOf(k)}</button>`;
   el.innerHTML = `<div class="lh"><b>מפות</b><button class="rb" data-x aria-label="סגירה">${ic("x")}</button></div><section><div class="seg">${b("outdoor")}${b("white")}${b("sat")}</div><div class="seg">${b("ihm")}${b("otm")}</div><button class="btn cmpb" data-cmp>${ic("cmp")}השוואת מפות בלייב</button></section>
-  <section><h3>מה רואים על המפה</h3>${SHOW.map(([k, t]) => `<label class="row">${t}<input type="checkbox" class="sw" data-l="${k}" ${L[k] ? "checked" : ""}></label>`).join("")}</section><section><button class="btn" id="off-btn">${ic("down")}מפות בלי קליטה</button><button class="btn" id="cv-btn">${ic("eye")}התאמה לעיוורון צבעים</button></section>
+  <section><h3>מה רואים על המפה</h3>${SHOW.map(([k, t]) => `<label class="row">${t}<input type="checkbox" class="sw" data-l="${k}" ${L[k] ? "checked" : ""}></label>`).join("")}</section><section><button class="btn" data-region>${region().flag || "🌍"} איפה מטיילים: ${region().rname || region().name}</button><button class="btn" id="off-btn">${ic("down")}מפות בלי קליטה</button><button class="btn" id="cv-btn">${ic("eye")}התאמה לעיוורון צבעים</button></section>
   <div class="credits">מפה ושבילים: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, Israel Hiking Map, OpenTopoMap. גבהים: Terrain Tiles (Mapzen, SRTM). ניתוב: Valhalla (FOSSGIS) ו־BRouter. לוויין: Esri, Maxar. בחיפוש שביל והצמדה נשלחות לשירות הניתוב הקואורדינטות של הקטע בלבד.</div>`;
 }
 function html() {
@@ -31,7 +31,7 @@ function pick(k, smooth) {
   el.querySelectorAll(".mcard").forEach(c => c.setAttribute("aria-checked", c.dataset.base === k)); if (smooth) center(true);
 }
 el.addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return; if ("x" in b.dataset) return S.layers(false); if ("back" in b.dataset) return compare(false); if ("cmp" in b.dataset) return compare(true); if (b.dataset.base) { byHand = false; return pick(b.dataset.base, true); }
+  const b = e.target.closest("button"); if (!b) return; if ("x" in b.dataset) return S.layers(false); if ("region" in b.dataset) { S.layers(false); return setMode("region"); } if ("back" in b.dataset) return compare(false); if ("cmp" in b.dataset) return compare(true); if (b.dataset.base) { byHand = false; return pick(b.dataset.base, true); }
   if (b.dataset.two) { if (!!+b.dataset.two !== !!seam) { seam ? unseam() : sew(); html(); center(); } }
 });
 el.addEventListener("change", e => { const k = e.target.dataset.l; if (k) { L[k] = e.target.checked; applyLayers(); } });

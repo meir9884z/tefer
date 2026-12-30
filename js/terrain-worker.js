@@ -18,6 +18,7 @@ async function build(q) {
   const g = makeGrid(q), [w, n] = g.ll(0, 0), [e, s] = g.ll(g.W - 1, g.H - 1), hit = b => !(b[0] > e || b[2] < w || b[1] > n || b[3] < s), Z = 14, N = 2 ** Z;
   const tx = lon => Math.floor((lon + 180) / 360 * N), ty = lat => { const q = Math.sin(lat * Math.PI / 180); return Math.floor((.5 - Math.log((1 + q) / (1 - q)) / (4 * Math.PI)) * N); };
   const jobs = []; for (let x = tx(w); x <= tx(e); x++) for (let y = ty(n); y <= ty(s); y++) jobs.push(tile(Z, x, y));
+  const il = (w + e) / 2 > 34.2 && (w + e) / 2 < 35.92 && (s + n) / 2 > 29.45 && (s + n) / 2 < 33.35;   // נתוני המצוקים והאזורים מכסים רק את ישראל
   const [vt, cliffs, zones] = await Promise.all([Promise.all(jobs), json("cliffs"), json("zones")]);
   const miss = vt.filter(t => !t).length, trails = [];
   for (const t of vt) if (t) {
@@ -34,7 +35,7 @@ async function build(q) {
   for (const l of trails) { drawLine(g, l, g.trail, T.TRAIL); const bb = bbox(l, g.cell * 2); g.lines.push({ c: l, bb }); }
   if (cliffs) for (const c of cliffs.c) if (hit(c.b ||= bbox(c.l))) addCliff(g, c.l);
   if (zones) for (const f of zones.features) { const v = f.properties.k === "mil" ? 1 : 2; for (const p of f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) if (hit(bbox(p[0]))) fillPoly(g, p, g.zone, v); }
-  return { g, quality: { cliffs: !!cliffs && !cliffs.gaps.some(hit), zones: !!zones, tiles: vt.length, miss, cell: g.cell } };
+  return { g, quality: { cliffs: !!cliffs && il && !cliffs.gaps.some(hit), zones: !!zones && il, tiles: vt.length, miss, cell: g.cell } };
 }
 // שלב ראשון של מסלול ארוך: רשת גסה של כל האזור, שממנה יוצאים רק הכיוון הכללי ונקודות המעבר לחישוב המפורט
 async function coarse(q) {

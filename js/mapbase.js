@@ -1,5 +1,5 @@
 // בסיס המפה של מכ״ם טיולים: אותם אריחים, צבעים, קווי גובה, שבילים, שמורות ונקודות עניין
-import { gridLines } from "./coords.js";
+import { abroad } from "./countries.js"; import { gridLines } from "./coords.js";
 let map, vectorLayerIds = [], lookOn = null; const lookOrig = {};
 const emptyFC = () => ({ type: "FeatureCollection", features: [] });
 const RASTERS = {
@@ -161,6 +161,9 @@ export function applyLayers(other) {
   for (const id of ["trails-casing", "trails-line", "trails-int", "trails-label"]) setVis(id, L.trails && !heat); setVis("trails-names", L.trails && !heat && cvNames());
   for (const id of ["zones-fill", "zones-line", "zones-label"]) setVis(id, L.zones); for (const id of ["zones-band", "zones-band2", "zones-edge"]) setVis(id, L.zones && topo);
   setVis("pois", L.pois); setVis("km", L.km); for (const id of ["grid-lines", "grid-labels"]) setVis(id, L.grid); if (map.getLayer("grid-lines") && L.base === "sat") map.setPaintProperty("grid-lines", "line-color", "#ffffff"); else if (map.getLayer("grid-lines")) map.setPaintProperty("grid-lines", "line-color", "#1f2937");
+  // בחו״ל: שכבת השבילים המסומנים של Waymarked Trails, רק כשנבחרה מדינה אחרת
+  if (abroad() && !map.getSource("wmt")) { map.addSource("wmt", { type: "raster", tiles: ["https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png"], tileSize: 256, maxzoom: 17, attribution: "שבילים: © waymarkedtrails.org (CC BY-SA)" }); map.addLayer({ id: "wmt", type: "raster", source: "wmt" }, map.getLayer("trails-casing") ? "trails-casing" : undefined); }
+  if (map.getLayer("wmt")) setVis("wmt", abroad() && L.trails);
   if (other !== true) localStorage.setItem("tf_layers", JSON.stringify(L));
 }
 export function streamKm(fc) {
@@ -336,8 +339,8 @@ export function createMap(center, zoom, onReady) {
   for (const id of ["label_village", "label_town", "label_city", "label_city_capital"]) if (map.getLayer(id)) map.moveLayer(id);
   onReady(map); applyLayers();
   setTimeout(() => {                          // המסלול של המשתמש מצויר קודם, השכבות הכבדות אחריו
-  loadData("streams").then(fc => map.getSource("streams").setData(streamKm(fc)), () => {});
-  for (const n of ["pois", "trails", "zones"]) loadData(n).then(fc => map.getSource(n).setData(fc), () => {});
+  const put = n => loadData(n).then(fc => map.getSource(n).setData(n === "streams" ? streamKm(fc) : fc), () => {});
+  Promise.all(["pois", "trails", "zones"].map(put)).then(() => put("streams"));
   }, 350);
   });
   return map;
