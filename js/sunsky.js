@@ -29,6 +29,8 @@ export function sunsky(el) {
 }
 
 const plain = v => String(v).replace(/<[^>]*>/g, "");
+// שמש על קו האופק, וחץ שאומר אם היא עולה או יורדת
+const horizon = up => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a5 5 0 0 1 10 0" fill="#fbbf24"/><path d="M3 21h18M3.5 16.5l1.800 .7M20.5 16.5l-1.800 .7M6 12l1.300 1.300M18 12l-1.300 1.300"/><path d="${up ? "M12 10V3M9.500 5.500L12 3l2.500 2.500" : "M12 3v7M9.500 7.500L12 10l2.500-2.500"}"/></svg>`;
 export const skyHtml = (rise, set, hours) => `<div class="sky" role="img" aria-label="זריחה ${plain(rise)}, שקיעה ${plain(set)}, ${plain(hours)} שעות אור">
   <svg viewBox="0 0 ${W} 112" aria-hidden="true">
     <g class="stars" fill="#fff" style="opacity:0"><circle cx="96" cy="26" r="1.3"/><circle cx="132" cy="12" r="1"/><circle cx="188" cy="22" r="1.5"/><circle cx="232" cy="14" r="1"/><circle cx="262" cy="46" r="1.2"/><circle cx="24" cy="30" r="1"/><circle cx="160" cy="40" r=".9"/></g>
@@ -39,5 +41,5 @@ export const skyHtml = (rise, set, hours) => `<div class="sky" role="img" aria-l
     <path class="moon" d="M7 4.500A10 10 0 0 1 -4 -9a10 10 0 1 0 11 13.500z" fill="#f1f5f9" style="opacity:0"/>
   </svg>
   <div class="sk-mid"><b>${hours}</b><small>שעות אור</small></div>
-  <div class="sk-ends"><div><b>${rise}</b><small>זריחה</small></div><div><b>${set}</b><small>שקיעה</small></div></div>
+  <div class="sk-ends"><div>${horizon(true)}<span>זריחה</span><b>${rise}</b></div><div>${horizon(false)}<span>שקיעה</span><b>${set}</b></div></div>
 </div>`;

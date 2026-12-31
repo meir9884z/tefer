@@ -693,7 +693,7 @@ const cvUI = () => `<h4 style="margin-top:12px">התאמה לעיוורון צב
   <div style="margin-top:6px">${sw("names", cvNames(), "שם הצבע כתוב על השביל", "כדי לדעת איזה סימון לחפש בשטח")}</div>`;
 const prefs = () => `${cvUI()}<h4 style="margin-top:14px">קצב ההליכה שלי</h4><div class="st"><b id="s-kv">${kmhT()}</b></div><input type="range" id="s-k" min="2" max="7" step="0.1" value="${S.kmh.toFixed(1)}" aria-label="קצב הליכה אישי בקמ״ש"><p class="note" style="margin-top:0"><span id="s-kt">${kmhS()}</span><br>זה הקצב בדרך ישרה. עליות וירידות מוסיפות זמן, וגם הזמן שנשאר עד הסוף מחושב כך.</p>
   <h4 style="margin-top:14px">גודל הכפתורים והכיתוב</h4><div class="seg">${SIZES.map(([k, l]) => `<button data-act="size" data-v="${k}" aria-pressed="${size() === k}">${l}</button>`).join("")}</div>`;
-const VER = 63;   // זהה למספר ב-sw.js, ויש על זה בדיקה
+const VER = 64;   // זהה למספר ב-sw.js, ויש על זה בדיקה
 let R = null; const when = t => new Date(t).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 modes.menu = {
   async enter(o) { R = { tab: o?.tab || "p" }; await save(true); R.p = await DB.listProjects().catch(() => []); R.v = await DB.listVersions(P().id).catch(() => []); if (S.mode === "menu") render(); },

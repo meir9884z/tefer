@@ -7,6 +7,7 @@ const cloud = (dy = 0, c = "#cbd5e1", s = "#94a3b8") => `<path d="M8 ${20 + dy}h
 const drops = k => [[11, 24], [16, 26], [21, 24]].slice(0, k).map(([x, y]) => `<path d="M${x} ${y}l-1.6 3.4" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/>`).join("");
 const flakes = k => [[11, 25], [17, 27], [22, 25]].slice(0, k).map(([x, y]) => `<g stroke="#60a5fa" stroke-width="1.3" stroke-linecap="round"><path d="M${x - 2} ${y}h4M${x} ${y - 2}v4"/></g>`).join("");
 const ART = { sun: sun(15, 15, 6), partly: sun(19, 10, 4.5) + cloud(3), cloud: cloud(2), fog: cloud(-2) + '<path d="M7 23h16M9 27h12" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round"/>', rain1: cloud(0) + drops(1), rain2: cloud(0, "#94a3b8", "#64748b") + drops(2), rain3: cloud(0, "#64748b", "#475569") + drops(3), storm: cloud(0, "#64748b", "#475569") + '<path d="M16 19l-3 5h3l-2 5 5-7h-3l2-3z" fill="#facc15" stroke="#ca8a04" stroke-width=".6"/>', moon: '<path d="M21 18.2A8.2 8.2 0 0 1 12 7.2a8.2 8.2 0 1 0 9 11z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round"/>', snow: cloud(0) + flakes(3) };
+const DROP = '<svg viewBox="0 0 10 14" width=".6em" height=".85em" aria-hidden="true"><path d="M5 0C5 0 0 6 0 9a5 5 0 0 0 10 0C10 6 5 0 5 0z" fill="currentColor"/></svg> ';
 const icon = k => `<span class="wi"><svg viewBox="0 0 30 30" aria-hidden="true">${ART[k]}</svg></span>`;
 const kind = (c, day = 1) => c >= 95 ? "storm" : c >= 71 && c <= 77 || c === 85 || c === 86 ? "snow" : c === 65 || c === 82 ? "rain3" : c === 63 || c === 81 ? "rain2" : c >= 51 && c <= 67 || c === 80 ? "rain1" : c === 45 || c === 48 ? "fog" : c === 3 ? "cloud" : c === 2 ? day ? "partly" : "cloud" : day ? "sun" : "moon";
 const NAME = { sun: "בהיר", partly: "מעונן חלקית", cloud: "מעונן", fog: "אובך או ערפל", rain1: "גשם קל", rain2: "גשם", rain3: "גשם חזק", storm: "סופות רעמים", snow: "שלג" };
@@ -53,7 +54,7 @@ function forecast() {
   if (!V.data) return `<ul class="wxd sk" aria-label="טוען תחזית">${`<li><div><i></i></div></li>`.repeat(10)}</ul><p class="note"><span class="spin"></span> טוען תחזית…</p>`;
   const d = V.data.daily, today = iso(new Date());
   return `${V.stale ? `<div class="warn">אין קליטה. זו תחזית שמורה מ־${new Date(V.stale).toLocaleString("he-IL", { weekday: "short", hour: "2-digit", minute: "2-digit" })}.</div>` : ""}<ul class="wxd">${d.time.map((x, i) => { if (x < today) return ""; const k = kind(d.weather_code[i]), p = d.precipitation_probability_max[i] ?? 0, open = V.open === x;
-    return `<li><button data-act="wxday" data-v="${x}" aria-expanded="${open}"><b>${dayName(x, today)}<small>${n(x.slice(8) * 1 + "." + x.slice(5, 7) * 1)}</small></b>${icon(k)}<span class="c">${NAME[k]}</span><span class="tt"><small>${n(Math.round(d.temperature_2m_min[i]) + "°")}</small> ${n(Math.round(d.temperature_2m_max[i]) + "°")}</span><span class="p${p >= 60 ? " hi" : ""}">${p >= 5 ? n(p + "%") : ""}</span></button>${open ? `<div class="wxh">${d.precipitation_sum[i] >= .3 ? `<b>${n(d.precipitation_sum[i].toFixed(1))} מ״מ ביום</b>` : ""}<small>רוח עד ${n(Math.round(d.wind_speed_10m_max[i]))} קמ״ש</small>${hours(x)}</div>` : ""}</li>`; }).join("")}</ul><p class="note">לחיצה על יום פותחת את השעות שלו, ומחשבת לפיו את הזריחה, השקיעה וההגעה. האחוז הוא הסיכוי לגשם. תחזית: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.</p>`;
+    return `<li><button data-act="wxday" data-v="${x}" aria-expanded="${open}"><b>${dayName(x, today)}<small>${n(x.slice(8) * 1 + "." + x.slice(5, 7) * 1)}</small></b>${icon(k)}<span class="c">${NAME[k]}</span><span class="tt"><small>${n(Math.round(d.temperature_2m_min[i]) + "°")}</small> ${n(Math.round(d.temperature_2m_max[i]) + "°")}</span><span class="p${p >= 60 ? " hi" : ""}">${p >= 5 ? `${DROP}${p}%` : ""}</span></button>${open ? `<div class="wxh">${d.precipitation_sum[i] >= .3 ? `<b>${n(d.precipitation_sum[i].toFixed(1))} מ״מ ביום</b>` : ""}<small>רוח עד ${n(Math.round(d.wind_speed_10m_max[i]))} קמ״ש</small>${hours(x)}</div>` : ""}</li>`; }).join("")}</ul><p class="note">לחיצה על יום פותחת את השעות שלו, ומחשבת לפיו את הזריחה, השקיעה וההגעה. האחוז הוא הסיכוי לגשם. תחזית: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.</p>`;
 }
 // ---------- שיתוף: התמונה מוכנה מראש, כי הטלפון מרשה לשתף רק מיד בלחיצה ----------
 function picture() {
@@ -63,7 +64,7 @@ function picture() {
   card.title = title; card.text = `תחזית ל${title}\nhttps://maps.google.com/?q=${V.at.p[1].toFixed(5)},${V.at.p[0].toFixed(5)}`;
   forecastCard({ title, day: `${dayName(day, today)} ${day.slice(8) * 1}.${day.slice(5, 7) * 1}`, rise: clock(sn.rise), set: clock(sn.set),
     hours: h0 < 0 ? [] : [6, 9, 12, 15, 18, 21].map(k => ({ h: `${String(k).padStart(2, "0")}:00`, art: ART[kind(H.weather_code[h0 + k], H.is_day[h0 + k])], t: Math.round(H.temperature_2m[h0 + k]) })),
-    days: d.time.map((x, i) => x < today ? null : row(x, i)).filter(Boolean) }).then(f => { if (my === V && my.card === card) card.file = f; }, () => { if (my.card === card) my.card = null; });
+    days: d.time.map((x, i) => x < today || V.open && x !== V.open ? null : row(x, i)).filter(Boolean) }).then(f => { if (my === V && my.card === card) card.file = f; }, () => { if (my.card === card) my.card = null; });
 }
 function send() {
   const c = V.card; if (!c?.file) return toast("מכין את התמונה. לחצו שוב בעוד רגע");
@@ -75,7 +76,7 @@ modes.day = {
   leave() { V = null; },
   html() {
     V ||= { at: place(), date: null, open: null };
-    return { head: head(V.at.spot ? "תחזית לנקודה" : "היום בטיול", V.at.spot ? esc(V.at.name || `${V.at.p[1].toFixed(4)}, ${V.at.p[0].toFixed(4)}`) : V.at.mine ? "לפי מרכז המפה" : "לפי תחילת המסלול", { extra: (!V.at.spot && plan() ? `<span class="pl-len"><b>${hm(plan().h)}</b><small>שעות הליכה</small></span>` : "") + (V.data ? `<button class="chip wxs" data-act="send">${ic("share")}שיתוף</button>` : "") }), body: when() + `<h3 class="wxt">התחזית</h3>` + forecast() };
+    return { head: head(V.at.spot ? "תחזית לנקודה" : "היום בטיול", V.at.spot ? esc(V.at.name || `${V.at.p[1].toFixed(4)}, ${V.at.p[0].toFixed(4)}`) : V.at.mine ? "לפי מרכז המפה" : "לפי תחילת המסלול", { extra: (!V.at.spot && plan() ? `<span class="pl-len"><b>${hm(plan().h)}</b><small>שעות הליכה</small></span>` : "") + (V.data ? `<button class="chip wxs" data-act="send">${ic("share")}${V.open ? `שיתוף ${dayName(V.open, iso(new Date()))}` : "שיתוף"}</button>` : "") }), body: when() + `<h3 class="wxt">התחזית</h3>` + forecast() };
   },
   bind(B) { if (!V.up) { V.up = true; requestAnimationFrame(() => S.mode === "day" && S.sheet.set("full")); } picture(); sunsky(B.querySelector(".sky")); const i = B.querySelector("#off-t"); if (i) i.onchange = () => { setOff(i.value || null); render(); }; },
   acts: {
