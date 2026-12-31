@@ -339,7 +339,7 @@ export function createMap(center, zoom, onReady) {
   for (const id of ["label_village", "label_town", "label_city", "label_city_capital"]) if (map.getLayer(id)) map.moveLayer(id);
   onReady(map); applyLayers();
   setTimeout(() => {                          // המסלול של המשתמש מצויר קודם, השכבות הכבדות אחריו
-  const put = n => loadData(n).then(fc => map.getSource(n).setData(n === "streams" ? streamKm(fc) : fc), () => {});
+  const put = n => (n === "trails" ? loadData("trails-map").catch(() => loadData(n)) : loadData(n)).then(fc => { map.getSource(n).setData(n === "streams" ? streamKm(fc) : fc); if (n === "trails") dispatchEvent(new Event("tf-trails")); }, () => {});
   Promise.all(["pois", "trails", "zones"].map(put)).then(() => put("streams"));
   }, 350);
   });

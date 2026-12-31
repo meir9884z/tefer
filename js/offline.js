@@ -14,7 +14,7 @@ let bp = null; export const basics = force => bp ||= (async () => {
   const st = await (await get(OFM + "/styles/liberty")).json(); await get(OFM + "/planet"); const L = ["", "@2x"].flatMap(x => [st.sprite + x + ".json", st.sprite + x + ".png"]);
   for (const f of ["Noto Sans Regular", "Noto Sans Bold", "Noto Sans Italic"]) for (const r of ["0-255", "256-511", "1280-1535", "1536-1791", "8192-8447", "64256-64511", "65024-65279"]) L.push(st.glyphs.replace("{fontstack}", encodeURIComponent(f)).replace("{range}", r));
   const css = document.querySelector('link[href*="fonts.googleapis.com/css2"]')?.href; if (css) { const t = await (await get(css)).clone().text(); L.push(...[...t.matchAll(/\/\* (hebrew|latin) \*\/[^}]*?url\(([^)]+)\)/g)].map(m => m[2])); }
-  L.push(...["trails", "streams", "zones", "pois", "cliffs", "parking"].map(k => new URL(`data/${k}.json`, document.baseURI).href)); await Promise.all([...new Set(L)].map(u => get(u, true))); setMeta(m => m.base = Date.now()); return true;
+  L.push(...["trails", "trails-map", "streams", "zones", "pois", "cliffs", "parking"].map(k => new URL(`data/${k}.json`, document.baseURI).href)); await Promise.all([...new Set(L)].map(u => get(u, true))); setMeta(m => m.base = Date.now()); return true;
 })().catch(e => { bp = null; throw e; });
 const jobs = {};
 export async function download(id, tiles, { on, upd } = {}) {          // מחזיר {ok, mb, bad}. אפשר לעצור עם cancel(id) ולהמשיך אחר כך מאותו מקום
