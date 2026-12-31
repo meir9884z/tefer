@@ -55,6 +55,9 @@ $("panel").addEventListener("click", e => { const b = e.target.closest("[data-ac
 $("panel").addEventListener("change", e => { const k = e.target.dataset?.sw; if (k) { modes[S.mode].sw?.[k]?.(e.target.checked); render(); } });
 $("panel").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input.inp")) e.target.blur(); if ((e.key === "Enter" || e.key === " ") && e.target.matches(".clip,.st")) { e.preventDefault(); e.target.click(); } });
 $("tracks").addEventListener("click", e => { const b = e.target.closest("[data-track]"); if (!b) return; const id = b.dataset.track; if (id === "+") return pick(); if (id === "new") { if (S.mode !== "edit") closeMode(); return setMode("draw", { fresh: true, end: "new" }); } if (id === "all") return setMode("tracks"); if (S.mode !== "edit") closeMode(); if (id === P().active) setMode("track"); else { if (P().tracks.find(t => t.id === id).hidden) quiet(withTrack({ ...P().tracks.find(t => t.id === id), hidden: false })); activate(id); fit([M.flat(T()).pts]); } });
+// האתר עצמו לא גדל: צביטה מגדילה רק את המפה. ספארי מתעלם מהגדרת הדף, וצביטה במשטח מגע במחשב מגיעה כגלגלת עם ctrl
+for (const n of ["gesturestart", "gesturechange"]) document.addEventListener(n, e => e.preventDefault(), { passive: false });
+addEventListener("wheel", e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 addEventListener("keydown", e => { if (e.target.matches("input")) return; const z = (e.metaKey || e.ctrlKey) && e.code === "KeyZ"; if (z) { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (e.key === "Escape") { if (S.mode !== "edit") closeMode(); else if (S.sel || S.pick != null) acts.unsel(); } else if ((e.key === "Delete" || e.key === "Backspace") && S.mode === "edit" && S.sel) acts.del(); else if (e.code === "KeyS" && !e.metaKey && !e.ctrlKey && S.mode === "edit" && T()) acts.split(); });
 
 // ---------- שכבות ----------
