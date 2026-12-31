@@ -1,8 +1,8 @@
 // הקלטת ההליכה. נשמרת במכשיר כל כמה שניות, וממשיכה גם אחרי רענון או סגירה בטעות
-import { S, P, $, modes, setMode, closeMode, head, toast, commit, addTrack, fit, fc, ls, setSrc, n, km, M, ic, DB, render } from "./core.js"; import { Recorder } from "./recorder.js"; import { hold, free, pocket, dim } from "./wake.js"; import { askDrive, askLive, findDrive, cutDrive, after } from "./driveui.js";
+import { S, P, $, modes, setMode, closeMode, head, toast, commit, addTrack, fit, fc, ls, setSrc, n, km, M, ic, DB, render } from "./core.js"; import { Recorder, clockTime } from "./recorder.js"; import { hold, free, pocket, dim } from "./wake.js"; import { askDrive, askLive, findDrive, cutDrive, after } from "./driveui.js";
 let R = null, w = null, tick = 0, sv = 0, sure = 0, hid = 0; const KEY = "tf_rec";
 const keep = () => { try { if (R) localStorage.setItem(KEY, JSON.stringify({ segs: R.segs, dist: R.dist, ms: R.ms, t0: R.t0, paused: R.paused, nav: R.nav, noDrive: R.noDrive, at: Date.now() })); sv = Date.now(); } catch { if (!keep.told) { keep.told = 1; toast("אין מקום לשמור את ההקלטה במכשיר. סיימו ושמרו אותה עכשיו", { err: true }); } } };
-const hms = ms => { const m = Math.floor(ms / 6e4); return n(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`); };
+const hms = ms => n(clockTime(ms));
 export const recording = () => !!R; export const recNav = () => !!R?.nav;
 function watch() { navigator.geolocation.clearWatch(w); w = navigator.geolocation.watchPosition(({ coords: c, timestamp: t }) => { if (!R) return; R.fix = true; if (R.add([c.longitude, c.latitude], c.accuracy, t)) { line(); if (Date.now() - sv > 6000) keep(); } ui(); }, e => { if (e.code === 1 && R) { if (!R.segs.length) drop(); toast("אין הרשאה למיקום. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה", { err: true }); } }, { enableHighAccuracy: true, maximumAge: 0, timeout: 60000 }); }
 function line() {
@@ -11,7 +11,7 @@ function line() {
 }
 export function startRec({ nav = false, old } = {}) {
   if (R) return true; if (!navigator.geolocation) { toast("אין במכשיר הזה שירות מיקום", { err: true }); return false; }
-  R = new Recorder(old || { nav }); hold("rec"); watch(); clearInterval(tick); tick = setInterval(ui, 5000); keep(); ui(); line(); return true;
+  R = new Recorder(old || { nav }); hold("rec"); watch(); clearInterval(tick); tick = setInterval(ui, 1000); keep(); ui(); line(); return true;
 }
 function drop() { navigator.geolocation.clearWatch(w); clearInterval(tick); free("rec"); R = null; try { localStorage.removeItem(KEY); } catch {} line(); ui(); if (S.mode === "rec") closeMode(); }
 export function finishRec({ active = true } = {}) {

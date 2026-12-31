@@ -1,5 +1,5 @@
 // בסיס המפה של מכ״ם טיולים: אותם אריחים, צבעים, קווי גובה, שבילים, שמורות ונקודות עניין
-import { abroad } from "./countries.js"; import { gridLines } from "./coords.js";
+import { abroad } from "./countries.js"; import { compass } from "./compass.js"; import { gridLines } from "./coords.js";
 let map, vectorLayerIds = [], lookOn = null; const lookOrig = {};
 const emptyFC = () => ({ type: "FeatureCollection", features: [] });
 const RASTERS = {
@@ -187,7 +187,7 @@ export function createMap(center, zoom, onReady) {
   map = new maplibregl.Map({ container: "map", style: "https://tiles.openfreemap.org/styles/liberty", center, zoom, attributionControl: false, pitchWithRotate: false, maxPitch: 60 });
   if (matchMedia("(pointer: coarse)").matches) map.doubleClickZoom.disable();
   map.addControl(new maplibregl.NavigationControl(), "bottom-right");
-  map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), "bottom-right");
+  const geo = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }); map.addControl(geo, "bottom-right"); compass(map, geo);
   map.addControl({ onAdd() { const d = document.createElement("div"); d.className = "maplibregl-ctrl maplibregl-ctrl-group"; d.innerHTML = '<button type="button" id="fade-btn" aria-label="נראות המסלולים על המפה" title="נראות המסלולים על המפה" aria-expanded="false" aria-controls="fade"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="M12 3.2a8.8 8.8 0 0 0 0 17.6Z" fill="currentColor" stroke="none"/></svg></button>'; this.d = d; return d; }, onRemove() { this.d.remove(); } }, "bottom-right");
   map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
   map.on("style.load", () => {

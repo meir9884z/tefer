@@ -377,14 +377,20 @@ body[data-pen="erase"] .maplibregl-canvas-container.maplibregl-interactive, body
 
 /* היום בטיול: שעת הגעה, שמש ותחזית */
 .sx.eta { cursor: pointer; color: var(--ink); font-weight: 600; } .sx.eta svg.i:nth-of-type(2) { margin-inline-start: .3125rem; color: #0f766e; }
-.eta:not(.sx) { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; text-align: center; padding: .25rem 0 .5rem; }
-.eta small, .sunr small { display: block; font-size: .75rem; color: var(--muted); }
-.eta b { display: block; font-size: 1.875rem; line-height: 1.15; font-variant-numeric: tabular-nums; } .eta em { font-style: normal; font-size: .75rem; color: var(--muted); }
-.eta input[type="time"] { width: 100%; text-align: center; font-size: 1.25rem; font-weight: 700; direction: ltr; } .eta .arr svg.i { color: var(--faint); }
-.dayline { position: relative; height: .625rem; border-radius: 99px; background: #273449; margin: .25rem 0 .625rem; }
-.dayline i { position: absolute; top: 0; bottom: 0; border-radius: 99px; } .dayline .light { background: #fde68a; } .dayline .walk { background: #0f766e; top: -.1875rem; bottom: -.1875rem; } .dayline .walk.late { background: #b45309; }
-.sunr { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; margin: .5rem 0; font-variant-numeric: tabular-nums; }
-.sunr > span { display: flex; flex-direction: column; align-items: center; } .sunr b { font-size: 1rem; } .sunr > span > svg.i { width: 1.375rem; height: 1.375rem; margin: .25rem 0; }
+/* ״היום בטיול״: עמודה אחת מסודרת. הזמן זורם משמאל לימין, כמו בכל ציר זמן */
+.plan { max-width: 27rem; margin: 0 auto; direction: ltr; text-align: center; } .plan small, .plan .warn, .plan .tip, .plan .note, .plan .chip { direction: rtl; }
+.pl-row { display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem minmax(0, 1fr); gap: .5rem; align-items: end; }
+.pl-c small { display: block; font-size: .75rem; color: var(--muted); margin-bottom: .25rem; }
+.pl-c > b, .pl-c input { box-sizing: border-box; display: block; width: 100%; height: 3.25rem; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: .75rem; font: inherit; line-height: 3.125rem; font-size: 1.625rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); text-align: center; }
+.pl-c input { background: #fff; -webkit-appearance: none; appearance: none; } .pl-c input::-webkit-date-and-time-value { text-align: center; } .pl-c input::-webkit-calendar-picker-indicator { display: none; }
+.pl-c > b { background: rgba(15,118,110,.09); border-color: transparent; }
+.pl-mid { height: 3.25rem; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; } .pl-mid b { font-size: .9375rem; } .pl-mid small { font-size: .6875rem; color: var(--muted); }
+.plan .chip { margin-top: .5rem; }
+.dayline { position: relative; height: .5rem; border-radius: 99px; background: #cbd5e1; margin: .875rem 0 .375rem; } .dayline.full { background: #fde68a; }
+.dayline i { position: absolute; top: 0; bottom: 0; } .dayline .light { background: #fde68a; border-radius: 99px; } .dayline .walk { background: #0f766e; top: -.1875rem; bottom: -.1875rem; border-radius: 99px; } .dayline .walk.late { background: #b45309; }
+.pl-sun { display: grid; gap: .625rem; grid-template-columns: 1fr auto 1fr; align-items: center; margin-bottom: .5rem; font-variant-numeric: tabular-nums; font-size: .875rem; }
+.pl-sun > span { display: flex; align-items: center; gap: .25rem; } .pl-sun > span:last-child { justify-content: flex-end; flex-direction: row-reverse; } .pl-sun small { font-size: .75rem; color: var(--muted); } .pl-sun .pl-len { flex-direction: row-reverse; justify-content: center; } .pl-sun .wi svg { width: 1.25rem; height: 1.25rem; }
+.panel .wxd, .panel .wxth { max-width: 27rem; margin-inline: auto; }
 .wi svg { width: 1.75rem; height: 1.75rem; display: block; } .wxt { font-size: .8125rem; color: var(--muted); margin: .75rem 0 .25rem; font-weight: 600; }
 .wxd { list-style: none; margin: 0; padding: 0; } .wxd li { border-top: 1px solid var(--line); }
 .wxd > li > button { display: grid; grid-template-columns: 3.6em 1.75rem minmax(0, 1fr) 4.6em 2.8em; gap: .375rem; align-items: center; width: 100%; border: 0; background: none; padding: .5rem 0; font: inherit; font-size: .8125rem; color: inherit; text-align: right; cursor: pointer; }
@@ -402,3 +408,9 @@ body[data-pen="erase"] .maplibregl-canvas-container.maplibregl-interactive, body
 .rgl .ri { width: 1.75rem; flex: none; display: flex; justify-content: center; font-size: 1.375rem; } .rgl .rn { flex: 1; min-width: 0; font-weight: 600; } .rgl small { display: block; font-weight: 400; font-size: .75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rgl button > svg.i:last-child { color: var(--faint); } .rgl button[aria-pressed="true"] { background: rgba(15,118,110,.1); border-radius: .625rem; }
 #results button .hi { flex: none; display: flex; margin-inline-end: .5rem; color: var(--muted); } #results button .hi + span { flex: 1; min-width: 0; }
+#snap { position: fixed; inset: 0; z-index: 0; background: center / cover no-repeat; pointer-events: none; transition: opacity .25s; } #snap.bye { opacity: 0; }
+/* כפתור המיקום במצב מסתובב, וקרן הכיוון ליד הנקודה */
+.maplibregl-ctrl-geolocate.turning { background: #0f766e !important; } .maplibregl-ctrl-geolocate.turning .maplibregl-ctrl-icon { filter: brightness(0) invert(1); }
+.maplibregl-user-location-dot .cone { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; pointer-events: none; z-index: -1; border-radius: 50%; background: conic-gradient(from -30deg, rgba(29,161,242,.55) 0 60deg, transparent 60deg); -webkit-mask: radial-gradient(closest-side, #000 45%, transparent); mask: radial-gradient(closest-side, #000 45%, transparent); }
+.wxth { display: flex; align-items: center; justify-content: space-between; gap: .5rem; } .wxth .chip svg.i { width: 1rem; height: 1rem; }
+.wxd.sk li > div { height: 3.1rem; display: flex; align-items: center; } .wxd.sk i { display: block; height: .75rem; width: 100%; border-radius: 99px; background: rgba(17,24,39,.06); }

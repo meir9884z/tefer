@@ -1,5 +1,7 @@
 // הלוגיקה של ההקלטה, בלי ממשק: מסננת רעש, ומשאירה פער אמיתי כשלא היה מיקום
 import { hav } from "./geo.js";
+// ״0:42״, ״12:05״, ומעל שעה ״1:02:05״: כדי שרואים שהשעון רץ מהרגע הראשון
+export const clockTime = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), two = v => String(v).padStart(2, "0"); return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`; };
 export class Recorder {
   constructor(s) { Object.assign(this, { segs: [], dist: 0, ms: 0, t0: Date.now(), paused: false, nav: false, brk: true }, s); this.brk = true; }
   add(p, acc, t) {                               // p = [lon, lat]

@@ -16,7 +16,7 @@ async function find(q) {
 }
 const row = (act, v, icon, name, sub = "", on = false) => `<li><button data-act="${act}" data-v="${v}" aria-pressed="${on}"><span class="ri">${icon}</span><span class="rn">${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span>${ic("left")}</button></li>`;
 modes.region = {
-  enter() { V = { q: "", cc: null }; S.sheet.set("full"); }, leave() { V = null; },
+  enter() { V = { q: "", cc: null }; }, leave() { V = null; },
   html() {
     const R = region(), c = COUNTRIES.find(x => x.cc === V.cc);
     const form = `<form id="rgf"><input class="inp" type="search" id="rgq" placeholder="מדינה, אזור או עיר בעולם" value="${esc(V.q)}" autocomplete="off" enterkeyhint="search"><button class="btn" >חיפוש</button></form>`;
@@ -24,7 +24,7 @@ modes.region = {
     const hits = V.busy ? '<p class="wxt"><span class="spin"></span> מחפש…</p>' : V.hits ? V.hits.length ? `<ul class="rgl">${V.hits.map((h, i) => row("hit", i, ic(hitIcon(h.type)), h.rname, h.sub)).join("")}</ul>` : '<p class="wxt">לא נמצא. נסו שם אחר</p>' : "";
     return { head: head("איפה מטיילים?", abroad() ? `עכשיו: ${esc(R.rname || R.name)}` : "עכשיו: ישראל"), body: `${form}${hits}<ul class="rgl">${row("il", "il", IL.flag, "ישראל", "שבילים מסומנים, שמורות, מצוקים ומעיינות", !abroad())}${COUNTRIES.map(x => row("country", x.cc, x.flag, x.name, x.regions.slice(0, 3).map(r => r[0]).join(" · "), R.cc === x.cc)).join("")}</ul><p class="faint">בחו״ל: מפה, שבילים מסומנים מ־Waymarked Trails, ציור, ניווט, גבהים ותחזית. נתוני המצוקים, שטחי האש והשמורות קיימים רק לישראל.</p>` };
   },
-  bind(B) { const f = B.querySelector("#rgf"); if (f) f.onsubmit = e => { e.preventDefault(); const q = f.querySelector("#rgq").value.trim(); if (q.length > 1) { f.querySelector("#rgq").blur(); find(q); } }; },
+  bind(B) { if (!V.up) { V.up = true; requestAnimationFrame(() => S.mode === "region" && S.sheet.set("full")); } const f = B.querySelector("#rgf"); if (f) f.onsubmit = e => { e.preventDefault(); const q = f.querySelector("#rgq").value.trim(); if (q.length > 1) { f.querySelector("#rgq").blur(); find(q); } }; },
   acts: {
     il() { choose(IL); }, country(b) { V.cc = b.dataset.v; render(); }, back() { V.cc = null; render(); },
     all(b) { const c = COUNTRIES.find(x => x.cc === b.dataset.v); choose({ cc: c.cc, name: c.name, box: c.box }); },
