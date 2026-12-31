@@ -421,7 +421,11 @@ body[data-mode="day"] .panel header .ttl { flex: none; font-size: calc(19 * var(
 .wxt { font-size: .8125rem; color: var(--muted); margin: .75rem 0 .25rem; font-weight: 600; }
 body[data-mode="day"] .wxt, body[data-mode="day"] .panel .note { font-size: calc(13.5 * var(--d)); }
 .wxd.sk li > div { height: calc(66 * var(--d)); display: flex; align-items: center; } .wxd.sk i { display: block; height: .75rem; width: 100%; border-radius: 99px; background: rgba(17,24,39,.06); }
-@media (min-width: 900px) { .panel .wxd, .panel .wxt, .panel .plan { max-width: 30rem; margin-inline: auto; } }
+/* במחשב: מסכי קריאה הם חלונית צרה בצד ימין, והמפה נשארת לידה */
+@media (min-width: 900px) {
+  body[data-mode="day"] .panel, body[data-mode="region"] .panel { left: auto; right: 0.75rem; margin: 0; width: calc(440 * var(--d)); }
+  body[data-mode="day"] .panel .body { padding-inline: .625rem; }
+}
 
 /* גרסה חדשה זמינה */
 .upd { position: fixed; z-index: 98; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 25rem; margin: 0 auto; padding: 1rem 1.125rem; border-radius: 1.25rem; background: rgba(255,255,255,.97); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(17,24,39,.28); text-align: center; animation: swap .2s ease-out; }
