@@ -32,15 +32,15 @@ function plan() {
 }
 function when() {
   const s = V.at.spot ? null : plan(), date = new Date((V.date || iso(new Date())) + "T12:00"), [x, y] = V.at.p, sn = G.sunTimes(date, x, y), today = !V.date || V.date === iso(new Date());
-  const light = (sn.set - sn.rise) / 36e5, ends = `<div class="pl-sun"><span>${icon("sun")}<b>${clock(sn.rise)}</b><small>זריחה</small></span><span class="pl-len"><b>${hm(light)}</b><small>שעות אור</small></span><span>${icon("moon")}<b>${clock(sn.set)}</b><small>שקיעה</small></span></div>`;
-  if (!s) return `<div class="plan">${V.at.spot ? "" : '<p class="note">פתחו מסלול כדי לראות מתי תגיעו.</p>'}<div class="dayline full"></div>${ends}</div>`;
+  const cell = (label, value, ic = "") => `<div><small>${ic}${label}</small><b>${value}</b></div>`;
+  const ends = `<div class="pl-sun">${cell("זריחה", clock(sn.rise), icon("sun"))}${cell("שקיעה", clock(sn.set), icon("moon"))}${cell("שעות אור", hm((sn.set - sn.rise) / 36e5))}</div>`;
+  if (!s) return `<div class="plan">${V.at.spot ? "" : '<p class="note">פתחו מסלול כדי לראות מתי תגיעו.</p>'}${ends}</div>`;
   const go = new Date(date); const off = S.off || (today ? null : clock(new Date(sn.rise.getTime() + 36e5))); if (off) go.setHours(+off.slice(0, 2), +off.slice(3), 0, 0); else go.setTime(Date.now());
-  const end = new Date(go.getTime() + s.h * 36e5), t0 = Math.min(sn.rise, go), span = Math.max(sn.set, end) - t0, at = d => (d - t0) / span * 100;
-  const bar = (cls, from, to) => to > from ? `<i class="${cls}" style="left:${at(from).toFixed(1)}%;width:${(at(to) - at(from)).toFixed(1)}%"></i>` : "";
-  const last = new Date(sn.set.getTime() - s.h * 36e5), warn = end > sn.set ? `<div class="warn">תגיעו אחרי השקיעה.${last > sn.rise ? ` כדי לסיים באור צריך לצאת עד ${clock(last)}.` : " המסלול ארוך משעות האור."}</div>` : go < sn.rise ? `<div class="warn">היציאה לפני הזריחה. קחו פנס.</div>` : end > sn.set - 36e5 ? `<div class="tip"><span>תסיימו פחות משעה לפני השקיעה.</span></div>` : "";
-  return `<div class="plan"><div class="pl-row"><label class="pl-c"><small>יוצאים</small><input type="time" id="off-t" value="${off || clock(go)}"></label><span class="pl-mid"><b>${hm(s.h)}</b><small>שעות</small></span><div class="pl-c"><small>מגיעים</small><b>${clock(end)}</b></div></div>
+  const end = new Date(go.getTime() + s.h * 36e5), days = Math.round((new Date(end).setHours(0, 0, 0, 0) - new Date(go).setHours(0, 0, 0, 0)) / 864e5), later = days === 0 ? "" : days === 1 ? "למחרת" : `אחרי ${days} ימים`;
+  const last = new Date(sn.set.getTime() - s.h * 36e5), warn = end > sn.set ? `<div class="warn">${days ? `ההליכה ארוכה מיום אחד: תגיעו ${later} ב־${clock(end)}.` : "תגיעו אחרי השקיעה."}${last > sn.rise ? ` כדי לסיים באור צריך לצאת עד ${clock(last)}.` : " המסלול ארוך משעות האור."}</div>` : go < sn.rise ? `<div class="warn">היציאה לפני הזריחה. קחו פנס.</div>` : end > sn.set - 36e5 ? `<div class="tip"><span>תסיימו פחות משעה לפני השקיעה.</span></div>` : "";
+  return `<div class="plan"><div class="pl-row"><label class="pl-c"><small>יוצאים</small><input type="time" id="off-t" value="${off || clock(go)}"></label><span class="pl-mid"><b>${hm(s.h)}</b><small>שעות הליכה</small></span><div class="pl-c"><small>${later ? `מגיעים ${later}` : "מגיעים"}</small><b>${clock(end)}</b></div></div>
   ${S.off ? `<button class="chip" data-act="now">${today ? "לצאת עכשיו" : "איפוס שעת היציאה"}</button>` : ""}
-  <div class="dayline" role="img" aria-label="ההליכה על ציר שעות האור">${bar("light", sn.rise, sn.set)}${bar("walk", go, Math.min(end, sn.set))}${bar("walk late", Math.max(go, sn.set), end)}</div>${ends}${warn}</div>`;
+  ${ends}${warn}</div>`;
 }
 function hours(date) {
   const H = V.data.hourly, i0 = H.time.indexOf(date + "T00:00"); if (i0 < 0) return "";
@@ -75,7 +75,7 @@ modes.day = {
   leave() { V = null; },
   html() {
     V ||= { at: place(), date: null, open: null };
-    return { head: head(V.at.spot ? "תחזית לנקודה" : "היום בטיול", V.at.spot ? esc(V.at.name || `${V.at.p[1].toFixed(4)}, ${V.at.p[0].toFixed(4)}`) : V.at.mine ? "לפי מרכז המפה" : "לפי תחילת המסלול"), body: when() + `<div class="wxth"><h3 class="wxt">התחזית</h3>${V.data ? `<button class="chip" data-act="send">${ic("share")}שיתוף התחזית</button>` : ""}</div>` + forecast() };
+    return { head: head(V.at.spot ? "תחזית לנקודה" : "היום בטיול", V.at.spot ? esc(V.at.name || `${V.at.p[1].toFixed(4)}, ${V.at.p[0].toFixed(4)}`) : V.at.mine ? "לפי מרכז המפה" : "לפי תחילת המסלול", { extra: V.data ? `<button class="chip wxs" data-act="send">${ic("share")}שיתוף</button>` : "" }), body: when() + `<h3 class="wxt">התחזית</h3>` + forecast() };
   },
   bind(B) { if (!V.up) { V.up = true; requestAnimationFrame(() => S.mode === "day" && S.sheet.set("full")); } picture(); const i = B.querySelector("#off-t"); if (i) i.onchange = () => { setOff(i.value || null); render(); }; },
   acts: {

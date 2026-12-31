@@ -378,19 +378,18 @@ body[data-pen="erase"] .maplibregl-canvas-container.maplibregl-interactive, body
 /* היום בטיול: שעת הגעה, שמש ותחזית */
 .sx.eta { cursor: pointer; color: var(--ink); font-weight: 600; } .sx.eta svg.i:nth-of-type(2) { margin-inline-start: .3125rem; color: #0f766e; }
 /* ״היום בטיול״: עמודה אחת מסודרת. הזמן זורם משמאל לימין, כמו בכל ציר זמן */
-.plan { max-width: 27rem; margin: 0 auto; direction: ltr; text-align: center; } .plan small, .plan .warn, .plan .tip, .plan .note, .plan .chip { direction: rtl; }
-.pl-row { display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem minmax(0, 1fr); gap: .5rem; align-items: end; }
+.plan { max-width: 27rem; margin: 0 auto; text-align: center; }
+.pl-row { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1fr); gap: .5rem; align-items: end; }
 .pl-c small { display: block; font-size: .75rem; color: var(--muted); margin-bottom: .25rem; }
-.pl-c > b, .pl-c input { box-sizing: border-box; display: block; width: 100%; height: 3.25rem; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: .75rem; font: inherit; line-height: 3.125rem; font-size: 1.625rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); text-align: center; }
+.pl-c > b, .pl-c input { box-sizing: border-box; display: block; width: 100%; height: 3.25rem; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: .75rem; font: inherit; line-height: 3.125rem; font-size: 1.625rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); text-align: center; direction: ltr; }
 .pl-c input { background: #fff; -webkit-appearance: none; appearance: none; } .pl-c input::-webkit-date-and-time-value { text-align: center; } .pl-c input::-webkit-calendar-picker-indicator { display: none; }
 .pl-c > b { background: rgba(15,118,110,.09); border-color: transparent; }
 .pl-mid { height: 3.25rem; display: flex; flex-direction: column; justify-content: center; line-height: 1.15; } .pl-mid b { font-size: .9375rem; } .pl-mid small { font-size: .6875rem; color: var(--muted); }
 .plan .chip { margin-top: .5rem; }
-.dayline { position: relative; height: .5rem; border-radius: 99px; background: #cbd5e1; margin: .875rem 0 .375rem; } .dayline.full { background: #fde68a; }
-.dayline i { position: absolute; top: 0; bottom: 0; } .dayline .light { background: #fde68a; border-radius: 99px; } .dayline .walk { background: #0f766e; top: -.1875rem; bottom: -.1875rem; border-radius: 99px; } .dayline .walk.late { background: #b45309; }
-.pl-sun { display: grid; gap: .625rem; grid-template-columns: 1fr auto 1fr; align-items: center; margin-bottom: .5rem; font-variant-numeric: tabular-nums; font-size: .875rem; }
-.pl-sun > span { display: flex; align-items: center; gap: .25rem; } .pl-sun > span:last-child { justify-content: flex-end; flex-direction: row-reverse; } .pl-sun small { font-size: .75rem; color: var(--muted); } .pl-sun .pl-len { flex-direction: row-reverse; justify-content: center; } .pl-sun .wi svg { width: 1.25rem; height: 1.25rem; }
-.panel .wxd, .panel .wxth { max-width: 27rem; margin-inline: auto; }
+.pl-sun { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: .75rem 0 .5rem; border-block: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.pl-sun > div { padding: .5rem 0; } .pl-sun > div + div { border-inline-start: 1px solid var(--line); } .pl-sun small { display: flex; align-items: center; justify-content: center; gap: .25rem; font-size: .75rem; color: var(--muted); } .pl-sun b { font-size: 1rem; } .pl-sun .wi svg { width: 1.125rem; height: 1.125rem; }
+.chip.wxs { display: inline-flex; align-items: center; gap: .3rem; flex: none; } .chip.wxs svg.i { width: 1rem; height: 1rem; }
+.panel .wxd, .panel .wxt { max-width: 27rem; margin-inline: auto; }
 .wi svg { width: 1.75rem; height: 1.75rem; display: block; } .wxt { font-size: .8125rem; color: var(--muted); margin: .75rem 0 .25rem; font-weight: 600; }
 .wxd { list-style: none; margin: 0; padding: 0; } .wxd li { border-top: 1px solid var(--line); }
 .wxd > li > button { display: grid; grid-template-columns: 3.6em 1.75rem minmax(0, 1fr) 4.6em 2.8em; gap: .375rem; align-items: center; width: 100%; border: 0; background: none; padding: .5rem 0; font: inherit; font-size: .8125rem; color: inherit; text-align: right; cursor: pointer; }
@@ -412,5 +411,4 @@ body[data-pen="erase"] .maplibregl-canvas-container.maplibregl-interactive, body
 /* כפתור המיקום במצב מסתובב, וקרן הכיוון ליד הנקודה */
 .maplibregl-ctrl-geolocate.turning { background: #0f766e !important; } .maplibregl-ctrl-geolocate.turning .maplibregl-ctrl-icon { filter: brightness(0) invert(1); }
 .maplibregl-user-location-dot .cone { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; pointer-events: none; z-index: -1; border-radius: 50%; background: conic-gradient(from -30deg, rgba(29,161,242,.55) 0 60deg, transparent 60deg); -webkit-mask: radial-gradient(closest-side, #000 45%, transparent); mask: radial-gradient(closest-side, #000 45%, transparent); }
-.wxth { display: flex; align-items: center; justify-content: space-between; gap: .5rem; } .wxth .chip svg.i { width: 1rem; height: 1rem; }
 .wxd.sk li > div { height: 3.1rem; display: flex; align-items: center; } .wxd.sk i { display: block; height: .75rem; width: 100%; border-radius: 99px; background: rgba(17,24,39,.06); }
