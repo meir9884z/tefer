@@ -32,14 +32,15 @@ function plan() {
 }
 function when() {
   const s = V.at.spot ? null : plan(), date = new Date((V.date || iso(new Date())) + "T12:00"), [x, y] = V.at.p, sn = G.sunTimes(date, x, y), today = !V.date || V.date === iso(new Date());
-  const cell = (label, value, ic = "") => `<div><small>${ic}${label}</small><b>${value}</b></div>`;
-  const ends = `<div class="pl-sun">${cell("זריחה", clock(sn.rise), icon("sun"))}${cell("שקיעה", clock(sn.set), icon("moon"))}${cell("שעות אור", hm((sn.set - sn.rise) / 36e5))}</div>`;
+  const cell = (label, value, pic) => `<div>${pic}<b>${value}</b><small>${label}</small></div>`;
+  const ends = `<div class="pl-sun">${cell("זריחה", clock(sn.rise), icon("sun"))}${cell("שעות אור", hm((sn.set - sn.rise) / 36e5), `<span class="wi"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M4 21h22M8 21a7 7 0 0 1 14 0" fill="none" stroke="#f2a93b" stroke-width="2" stroke-linecap="round"/><path d="M15 6v4M6.5 10.5l2.6 2.6M23.5 10.5l-2.6 2.6" stroke="#f2a93b" stroke-width="2" stroke-linecap="round"/></svg></span>`)}${cell("שקיעה", clock(sn.set), icon("moon"))}</div>`;
   if (!s) return `<div class="plan">${V.at.spot ? "" : '<p class="note">פתחו מסלול כדי לראות מתי תגיעו.</p>'}${ends}</div>`;
   const go = new Date(date); const off = S.off || (today ? null : clock(new Date(sn.rise.getTime() + 36e5))); if (off) go.setHours(+off.slice(0, 2), +off.slice(3), 0, 0); else go.setTime(Date.now());
   const end = new Date(go.getTime() + s.h * 36e5), days = Math.round((new Date(end).setHours(0, 0, 0, 0) - new Date(go).setHours(0, 0, 0, 0)) / 864e5), later = days === 0 ? "" : days === 1 ? "למחרת" : `אחרי ${days} ימים`;
   const last = new Date(sn.set.getTime() - s.h * 36e5), warn = end > sn.set ? `<div class="warn">${days ? `ההליכה ארוכה מיום אחד: תגיעו ${later} ב־${clock(end)}.` : "תגיעו אחרי השקיעה."}${last > sn.rise ? ` כדי לסיים באור צריך לצאת עד ${clock(last)}.` : " המסלול ארוך משעות האור."}</div>` : go < sn.rise ? `<div class="warn">היציאה לפני הזריחה. קחו פנס.</div>` : end > sn.set - 36e5 ? `<div class="tip"><span>תסיימו פחות משעה לפני השקיעה.</span></div>` : "";
-  return `<div class="plan"><div class="pl-row"><label class="pl-c"><small>יוצאים</small><input type="time" id="off-t" value="${off || clock(go)}"></label><span class="pl-mid"><b>${hm(s.h)}</b><small>שעות הליכה</small></span><div class="pl-c"><small>${later ? `מגיעים ${later}` : "מגיעים"}</small><b>${clock(end)}</b></div></div>
-  ${S.off ? `<button class="chip" data-act="now">${today ? "לצאת עכשיו" : "איפוס שעת היציאה"}</button>` : ""}
+  return `<div class="plan"><p class="pl-len"><b>${hm(s.h)}</b> שעות הליכה</p>
+  <div class="pl-row"><label class="pl-c"><small>יוצאים בשעה</small><input type="time" id="off-t" value="${off || clock(go)}"></label><span class="pl-arrow">${ic("left")}</span><div class="pl-c"><small>${later ? `מגיעים ${later}` : "מגיעים בשעה"}</small><b>${clock(end)}</b></div></div>
+  ${S.off ? `<button class="pl-now" data-act="now">${today ? "לצאת עכשיו" : "איפוס שעת היציאה"}</button>` : ""}
   ${ends}${warn}</div>`;
 }
 function hours(date) {
