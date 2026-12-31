@@ -33,7 +33,7 @@ function plan() {
 }
 function when() {
   const s = V.at.spot ? null : plan(), date = new Date((V.date || iso(new Date())) + "T12:00"), [x, y] = V.at.p, sn = G.sunTimes(date, x, y), today = !V.date || V.date === iso(new Date());
-  const ends = skyHtml(clock(sn.rise), clock(sn.set), hm((sn.set - sn.rise) / 36e5));
+  const ends = skyHtml(clock(sn.rise), clock(sn.set), hm((sn.set - sn.rise) / 36e5), today ? (Date.now() - sn.rise) / (sn.set - sn.rise) : .5);   // ביום אחר אין "עכשיו": השמש באמצע
   if (!s) return `<div class="plan">${V.at.spot ? "" : '<p class="note">פתחו מסלול כדי לראות מתי תגיעו.</p>'}${ends}</div>`;
   const go = new Date(date); const off = S.off || (today ? null : clock(new Date(sn.rise.getTime() + 36e5))); if (off) go.setHours(+off.slice(0, 2), +off.slice(3), 0, 0); else go.setTime(Date.now());
   const end = new Date(go.getTime() + s.h * 36e5), days = Math.round((new Date(end).setHours(0, 0, 0, 0) - new Date(go).setHours(0, 0, 0, 0)) / 864e5), later = days === 0 ? "" : days === 1 ? "למחרת" : `אחרי ${days} ימים`;
