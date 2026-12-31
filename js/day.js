@@ -1,5 +1,5 @@
 // "היום בטיול": מתי מגיעים, זריחה ושקיעה, ותחזית לפי ימים ושעות
-import { S, P, M, G, T, modes, head, stats, hm, n, esc, render, selR, clock, setOff, toast } from "./core.js"; import { describe } from "./places.js"; import { forecastCard } from "./wxcard.js"; import { ic } from "./icons.js";
+import { S, P, M, G, T, modes, head, stats, hm, n, esc, render, selR, clock, setOff, toast } from "./core.js"; import { describe } from "./places.js"; import { forecastCard } from "./wxcard.js"; import { ic } from "./icons.js"; import { sunsky, skyHtml } from "./sunsky.js";
 
 const OM = "https://api.open-meteo.com/v1/forecast", DAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "שבת"];
 const sun = (cx, cy, r) => `<g stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round">${[0, 45, 90, 135, 180, 225, 270, 315].map(a => { const k = Math.PI * a / 180; return `<path d="M${cx + Math.cos(k) * (r + 2.2)} ${cy + Math.sin(k) * (r + 2.2)}L${cx + Math.cos(k) * (r + 4.4)} ${cy + Math.sin(k) * (r + 4.4)}"/>`; }).join("")}</g><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fbbf24"/>`;
@@ -32,9 +32,7 @@ function plan() {
 }
 function when() {
   const s = V.at.spot ? null : plan(), date = new Date((V.date || iso(new Date())) + "T12:00"), [x, y] = V.at.p, sn = G.sunTimes(date, x, y), today = !V.date || V.date === iso(new Date());
-  // הקשת היא מסלול השמש: זורחת מימין ושוקעת משמאל, ובתוכה כמה שעות אור יש
-  const end2 = (label, value) => `<div class="pl-end"><b>${value}</b><small>${label}</small></div>`;
-  const ends = `<div class="pl-sun">${end2("זריחה", clock(sn.rise))}<div class="pl-arc"><svg viewBox="0 0 120 62" aria-hidden="true"><path d="M8 60a52 52 0 0 1 104 0" fill="none" stroke="#f2b84b" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 7"/><circle cx="60" cy="8" r="6.5" fill="#f2b84b"/></svg><b>${hm((sn.set - sn.rise) / 36e5)}</b><small>שעות אור</small></div>${end2("שקיעה", clock(sn.set))}</div>`;
+  const ends = skyHtml(clock(sn.rise), clock(sn.set), hm((sn.set - sn.rise) / 36e5));
   if (!s) return `<div class="plan">${V.at.spot ? "" : '<p class="note">פתחו מסלול כדי לראות מתי תגיעו.</p>'}${ends}</div>`;
   const go = new Date(date); const off = S.off || (today ? null : clock(new Date(sn.rise.getTime() + 36e5))); if (off) go.setHours(+off.slice(0, 2), +off.slice(3), 0, 0); else go.setTime(Date.now());
   const end = new Date(go.getTime() + s.h * 36e5), days = Math.round((new Date(end).setHours(0, 0, 0, 0) - new Date(go).setHours(0, 0, 0, 0)) / 864e5), later = days === 0 ? "" : days === 1 ? "למחרת" : `אחרי ${days} ימים`;
@@ -77,9 +75,9 @@ modes.day = {
   leave() { V = null; },
   html() {
     V ||= { at: place(), date: null, open: null };
-    return { head: head(V.at.spot ? "תחזית לנקודה" : `היום בטיול${plan() ? ` <em class="pl-len">· ${hm(plan().h)} שעות הליכה</em>` : ""}`, V.at.spot ? esc(V.at.name || `${V.at.p[1].toFixed(4)}, ${V.at.p[0].toFixed(4)}`) : V.at.mine ? "לפי מרכז המפה" : "לפי תחילת המסלול", { extra: V.data ? `<button class="chip wxs" data-act="send">${ic("share")}שיתוף</button>` : "" }), body: when() + `<h3 class="wxt">התחזית</h3>` + forecast() };
+    return { head: head(V.at.spot ? "תחזית לנקודה" : "היום בטיול", V.at.spot ? esc(V.at.name || `${V.at.p[1].toFixed(4)}, ${V.at.p[0].toFixed(4)}`) : V.at.mine ? "לפי מרכז המפה" : "לפי תחילת המסלול", { extra: (!V.at.spot && plan() ? `<span class="pl-len"><b>${hm(plan().h)}</b><small>שעות הליכה</small></span>` : "") + (V.data ? `<button class="chip wxs" data-act="send">${ic("share")}שיתוף</button>` : "") }), body: when() + `<h3 class="wxt">התחזית</h3>` + forecast() };
   },
-  bind(B) { if (!V.up) { V.up = true; requestAnimationFrame(() => S.mode === "day" && S.sheet.set("full")); } picture(); const i = B.querySelector("#off-t"); if (i) i.onchange = () => { setOff(i.value || null); render(); }; },
+  bind(B) { if (!V.up) { V.up = true; requestAnimationFrame(() => S.mode === "day" && S.sheet.set("full")); } picture(); sunsky(B.querySelector(".sky")); const i = B.querySelector("#off-t"); if (i) i.onchange = () => { setOff(i.value || null); render(); }; },
   acts: {
     send() { send(); },
     now() { setOff(null); render(); },

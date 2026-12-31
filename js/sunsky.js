@@ -1,0 +1,43 @@
+// שמיים זזים: השמש עולה מימין, עוברת למעלה, שוקעת משמאל, ואז חושך עם ירח וכוכבים. ואז בוקר מחדש
+const CYCLE = 10000, W = 300, H = 100, RX = 124, RY = 78;
+const at = p => [W / 2 + RX * Math.cos(Math.PI * p), H - RY * Math.sin(Math.PI * p)];
+// [רגע במחזור, צבע שמיים עליון, צבע תחתון, צבע השמש]
+const SKY = [[0, "#ffe3c2", "#fff6e9", "#fb923c"], [.16, "#d8ecff", "#f6fbff", "#fbbf24"], [.38, "#c4e2ff", "#f1f9ff", "#fbbf24"], [.58, "#ffd7a8", "#fff1de", "#fb923c"], [.68, "#7c5c93", "#f59e6b", "#ea580c"], [.76, "#111c3d", "#293a66", "#ea580c"], [.93, "#111c3d", "#293a66", "#ea580c"], [1, "#ffe3c2", "#fff6e9", "#fb923c"]];
+const mix = (a, b, k) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
+const clamp = v => Math.max(0, Math.min(1, v));
+
+// t הוא המקום במחזור, בין 0 ל-1
+export function frame(t) {
+  const i = Math.max(1, SKY.findIndex(s => s[0] >= t)), a = SKY[i - 1], b = SKY[i], k = clamp((t - a[0]) / (b[0] - a[0] || 1));
+  const p = clamp((t - .05) / .65), sink = clamp((t - .7) / .06), night = clamp((t - .66) / .09) * (1 - clamp((t - .93) / .07)), dawn = clamp((t - .95) / .05);
+  const [x, y] = at(t >= .95 ? 0 : p);
+  return { x, y: y + (t >= .95 ? 0 : sink * 16), p: t >= .95 ? 0 : p, top: mix(a[1], b[1], k), low: mix(a[2], b[2], k), sun: mix(a[3], b[3], k), show: t >= .95 ? dawn : 1 - sink, night };
+}
+
+export function sunsky(el) {
+  if (!el) return; const q = s => el.querySelector(s), orb = q(".orb"), trail = q(".trail"), moon = q(".moon"), stars = q(".stars");
+  const draw = f => {
+    el.style.background = `linear-gradient(${f.top}, ${f.low})`; el.classList.toggle("night", f.night > .5);
+    orb.setAttribute("transform", `translate(${f.x.toFixed(1)} ${f.y.toFixed(1)})`); orb.style.opacity = f.show; orb.style.color = f.sun;
+    trail.style.strokeDasharray = `${(f.p * 100).toFixed(1)} 100`; trail.style.opacity = f.p > .01 ? 1 - f.night : 0;
+    moon.style.opacity = stars.style.opacity = f.night; moon.setAttribute("transform", `translate(52 ${(46 - 14 * f.night).toFixed(1)})`);
+  };
+  // מי שביקש פחות תנועה מקבל שמש עומדת
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return draw(frame(.38));
+  const tick = now => { if (!el.isConnected) return; draw(frame(now % CYCLE / CYCLE)); requestAnimationFrame(tick); };
+  tick(performance.now());
+}
+
+const plain = v => String(v).replace(/<[^>]*>/g, "");
+export const skyHtml = (rise, set, hours) => `<div class="sky" role="img" aria-label="זריחה ${plain(rise)}, שקיעה ${plain(set)}, ${plain(hours)} שעות אור">
+  <svg viewBox="0 0 ${W} 112" aria-hidden="true">
+    <g class="stars" fill="#fff" style="opacity:0"><circle cx="96" cy="26" r="1.3"/><circle cx="132" cy="12" r="1"/><circle cx="188" cy="22" r="1.5"/><circle cx="232" cy="14" r="1"/><circle cx="262" cy="46" r="1.2"/><circle cx="24" cy="30" r="1"/><circle cx="160" cy="40" r=".9"/></g>
+    <path d="M${W / 2 + RX} ${H}A${RX} ${RY} 0 0 0 ${W / 2 - RX} ${H}" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 6"/>
+    <path class="trail" d="M${W / 2 + RX} ${H}A${RX} ${RY} 0 0 0 ${W / 2 - RX} ${H}" pathLength="100" fill="none" stroke="#f59e0b" stroke-width="2.5" style="stroke-dasharray:0 100"/>
+    <path d="M12 ${H + 9}H${W - 12}" stroke="currentColor" stroke-opacity=".18" stroke-width="1.5" stroke-linecap="round"/>
+    <g class="orb" transform="translate(${W / 2} ${H - RY})" style="color:#fbbf24"><circle r="17" fill="currentColor" opacity=".2"/><circle r="9" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round">${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<path d="M0 -12.5v-3.5" transform="rotate(${a})"/>`).join("")}</g></g>
+    <path class="moon" d="M7 4.500A10 10 0 0 1 -4 -9a10 10 0 1 0 11 13.500z" fill="#f1f5f9" style="opacity:0"/>
+  </svg>
+  <div class="sk-mid"><b>${hours}</b><small>שעות אור</small></div>
+  <div class="sk-ends"><div><b>${rise}</b><small>זריחה</small></div><div><b>${set}</b><small>שקיעה</small></div></div>
+</div>`;
