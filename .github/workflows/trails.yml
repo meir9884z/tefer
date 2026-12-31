@@ -1,0 +1,33 @@
+name: עדכון שבילים שבועי
+on:
+  schedule:
+    - cron: "17 1 * * 0"   # יום ראשון לפנות בוקר
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency: trails
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: משיכה מ-OpenStreetMap
+        run: python3 tools/build_trails.py
+      - name: בדיקות
+        run: npm ci --ignore-scripts && node --test tests/*.test.mjs
+      - name: שמירה ופרסום
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- data; then echo "אין שינוי בשבילים"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "עדכון השבילים המסומנים מ-OpenStreetMap" -- data/trails.json data/trails-map.json
+          git push
+          # דחיפה של משימה אוטומטית לא מפרסמת את האתר לבד, ולכן מבקשים פרסום
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

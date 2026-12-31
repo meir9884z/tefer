@@ -1,5 +1,5 @@
 // פתיחה מהטלפון עצמו, עם קליטה או בלי, וקבלת קבצים מתפריט השיתוף של אנדרואיד
-const V = "tefer-v69", TILES = "tefer-tiles", BASE = "tefer-base", MAX = 4000, LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+const V = "tefer-v70", TILES = "tefer-tiles", BASE = "tefer-base", MAX = 4000, LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 const CORE = ["./", "index.html", "app.css", "manifest.webmanifest", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/maplibre-contour.js", "vendor/rtl-text.js", "img/icon-192.png", ...["pick", "join", "draw", "short", "share", "nav"].map(n => `img/intro/${n}.jpg`), ...["app", "core", "modes", "model", "geo", "formats", "smart", "route", "store", "timeline", "icons", "intro", "tour", "mapbase", "mvt", "terrain-core", "terrain-worker", "graph", "trail-worker", "ranger", "card", "maps", "teach", "sheet", "match", "coords", "follow", "nav", "ele", "wake", "recorder", "rec", "drive", "driveui", "day", "countries", "region", "compass", "resume", "wxcard", "sunsky", "pinch", "update", "offline", "places"].map(n => `js/${n}.js`)];
 // גרסה חדשה יורדת ברקע, ורק בקליטה טובה. עד שהיא שלמה, וגם אחרי זה עד רענון, האתר ממשיך מהגרסה ששמורה בטלפון
 async function setup() {
@@ -30,11 +30,11 @@ async function shelf(nav) {
 async function core(r) { const c = await shelf(r.mode === "navigate"), u = new URL(r.url), k = r.mode === "navigate" ? "./" : u.origin + u.pathname; return !LOCAL && await c.match(k, O) || fresh(r, V).catch(async e => { const h = await c.match(k, O); if (h) return h; throw e; }); }
 // סגנון המפה ורשימת האריחים: מה ששמור מוגש מיד, והעדכון יורד ברקע לפעם הבאה
 async function saved(e, r) { const c = await caches.open(BASE), h = await c.match(r, O); if (!h) return fresh(r, BASE, 1200); e.waitUntil(fetch(r, { cache: "no-cache" }).then(q => { if (q.ok) return c.put(r, q); }).catch(() => {})); return h; }
-async function data(r) { const c = await caches.open(BASE), h = await c.match(r, O); if (!h) return fresh(r, BASE); fetch(r, { cache: "no-cache" }).then(q => { if (q.ok) return c.put(r, q); }).catch(() => {}); return h; }
+async function data(e, r) { const c = await caches.open(BASE), h = await c.match(r, O); if (!h) return fresh(r, BASE); e.waitUntil(fetch(r, { cache: "no-cache" }).then(q => { if (q.ok) return c.put(r, q); }).catch(() => {})); return h; }
 addEventListener("fetch", e => {
   const r = e.request, u = new URL(r.url);
   if (r.method === "POST" && u.origin === location.origin && u.pathname.endsWith("/share")) return e.respondWith((async () => { try { const f = (await r.formData()).getAll("files"), c = await caches.open("tefer-inbox"); let i = 0; for (const x of f) if (x.size != null) await c.put(`./inbox-${Date.now()}-${i++}`, new Response(x, { headers: { "x-name": encodeURIComponent(x.name || "file") } })); } catch {} return Response.redirect("./?inbox=1", 303); })());
   if (r.method !== "GET" || r.cache === "no-store" || r.cache === "force-cache") return;      // הורדת מפות נשמרת על ידי הדף עצמו
-  if (u.origin === location.origin) return e.respondWith(/\/data\//.test(u.pathname) ? data(r) : core(r));
+  if (u.origin === location.origin) return e.respondWith(/\/data\//.test(u.pathname) ? data(e, r) : core(r));
   if (HOSTS.some(h => u.hostname.endsWith(h))) e.respondWith(u.pathname.endsWith("/planet") || /styles\//.test(u.pathname) ? saved(e, r) : tile(e, r));
 });
