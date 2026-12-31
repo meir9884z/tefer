@@ -76,7 +76,7 @@ modes.day = {
   leave() { V = null; },
   html() {
     V ||= { at: place(), date: null, open: null };
-    return { head: head(V.at.spot ? "תחזית לנקודה" : "היום בטיול", V.at.spot ? esc(V.at.name || `${V.at.p[1].toFixed(4)}, ${V.at.p[0].toFixed(4)}`) : V.at.mine ? "לפי מרכז המפה" : "לפי תחילת המסלול", { extra: (!V.at.spot && plan() ? `<span class="pl-len"><b>${hm(plan().h)}</b><small>שעות הליכה</small></span>` : "") + (V.data ? `<button class="chip wxs" data-act="send">${ic("share")}${V.open ? `שיתוף ${dayName(V.open, iso(new Date()))}` : "שיתוף"}</button>` : "") }), body: when() + `<h3 class="wxt">התחזית</h3>` + forecast() };
+    return { head: head(V.at.spot ? "תחזית לנקודה" : "היום בטיול", V.at.spot ? esc(V.at.name || `${V.at.p[1].toFixed(4)}, ${V.at.p[0].toFixed(4)}`) : V.at.mine ? "לפי מרכז המפה" : "לפי תחילת המסלול", { extra: (!V.at.spot && plan() ? `<span class="pl-len"><b>${hm(plan().h)}</b>שעות הליכה</span>` : "") + (V.data ? `<button class="chip wxs" data-act="send">${ic("share")}${V.open ? `שיתוף ${dayName(V.open, iso(new Date()))}` : "שיתוף"}</button>` : "") }), body: when() + `<h3 class="wxt">התחזית</h3>` + forecast() };
   },
   bind(B) { if (!V.up) { V.up = true; requestAnimationFrame(() => S.mode === "day" && S.sheet.set("full")); } picture(); sunsky(B.querySelector(".sky")); const i = B.querySelector("#off-t"); if (i) i.onchange = () => { setOff(i.value || null); render(); }; },
   acts: {

@@ -1,5 +1,7 @@
 // עלייה, ייבוא קבצים, חיפוש, שכבות וחיבור הכפתורים
 import { overPinch } from "./pinch.js";
+import { watchUpdates } from "./update.js";
+import { recording } from "./rec.js";
 import "./day.js"; import { lastView, keepView } from "./resume.js"; import "./region.js"; import { region, abroad, hitIcon } from "./countries.js"; import { S, P, T, $, setOp, zonesOn, modes, commit, withTrack, addTrack, dropTrack, quiet, setMode, closeMode, toast, hideToast, render, sub, selR, partial, fit, activate, save, undo, redo, cutAway, separate, editTap, initMap, esc, n, km, stats, M, G, ic, DB, tl } from "./core.js";
 import { messy } from "./smart.js"; import { openJoin, closeLoop, openExit, openReplace, guard, bindFree, splitTrack, openProject, freshStart } from "./modes.js"; import { tick } from "./teach.js"; import { featLines, trailShare, offMarked } from "./match.js"; import { PEEK, showRanger } from "./ranger.js";
 import { createMap, applyLayers, layerState, loadData } from "./mapbase.js"; import { maps, mapsOpen } from "./maps.js"; import { parseFile } from "./formats.js"; import { intro } from "./intro.js"; import { tour, maybeTour } from "./tour.js"; import { resumeNav } from "./nav.js"; import { basics } from "./offline.js"; import { askDrive } from "./driveui.js"; import { ui as recUI, resumeRec } from "./rec.js"; import { completeEle, needsEle } from "./ele.js"; import { elevations } from "./route.js"; import { parseCoords } from "./coords.js"; import { find, loadPlaces, ready } from "./places.js";
@@ -139,7 +141,7 @@ S.intro = () => intro({ open: pick, demo, done: () => { tick(); maybeTour(); } }
 if (new URLSearchParams(location.search).has("inbox")) { history.replaceState(null, "", "./"); try { const c = await caches.open("tefer-inbox"), ks = await c.keys(), fs = []; for (const k of ks) { const r = await c.match(k); fs.push(new File([await r.blob()], decodeURIComponent(r.headers.get("x-name") || "file"))); await c.delete(k); } localStorage.setItem("tf_seen2", 1); await importFiles(fs); } catch (e) { console.warn(e); } }
 else if (!localStorage.getItem("tf_seen2")) S.intro();
 window.launchQueue?.setConsumer(async l => { if (l.files?.length) { S.closeIntro?.(); importFiles(await Promise.all(l.files.map(f => f.getFile()))); } });
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) { navigator.serviceWorker.register("sw.js").catch(() => {}); setTimeout(() => { if (navigator.onLine !== false && !navigator.connection?.saveData) basics().catch(() => {}); }, 9000); }
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) { watchUpdates(() => recording() || S.mode === "nav"); setTimeout(() => { if (navigator.onLine !== false && !navigator.connection?.saveData) basics().catch(() => {}); }, 9000); }
 navigator.storage?.persist?.().catch(() => {});
 resumeRec(); resumeNav();
 window.TEFER = { S, P, T, M, importFiles };
